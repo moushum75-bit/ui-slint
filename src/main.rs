@@ -167,7 +167,7 @@ fn apply_trend(ui: &AppWindow, v: trend::View, label: String) {
     ui.set_t_limit_tags(ModelRc::new(VecModel::from(
         v.limit_tags
             .into_iter()
-            .map(|(pos, t, level)| LimitTag { pos, text: s(t), level })
+            .map(|(pos, t, level, high)| LimitTag { pos, text: s(t), level, high })
             .collect::<Vec<_>>(),
     )));
     ui.set_window_text(s(label));
