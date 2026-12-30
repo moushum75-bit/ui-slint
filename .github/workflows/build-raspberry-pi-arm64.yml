@@ -1,0 +1,40 @@
+name: Build Raspberry Pi 3 B+ ARM64 binary
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - master
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04-arm
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential pkg-config libudev-dev libinput-dev libgbm-dev libdrm-dev libxkbcommon-dev libfontconfig-dev libfreetype-dev libegl-dev libgles-dev
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Build application
+        run: cargo build --locked --profile pi --features pi
+
+      - name: Verify binary
+        run: |
+          file target/pi/ui-slint
+          chmod +x target/pi/ui-slint
+
+      - name: Upload binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-slint-raspberry-pi-3b-plus-arm64
+          path: target/pi/ui-slint
+          if-no-files-found: error
+          retention-days: 30
