@@ -1,0 +1,135 @@
+// "Select date" popup for the history plots and the USB export + the loading and message boxes.
+import { Theme } from "theme.slint";
+import { DlgButton, ToolCard, PickField, CalendarModal, NumberList } from "dialog_parts.slint";
+import { PlotState } from "plot_state.slint";
+
+export component PlotDialog inherits Rectangle {
+    pure function pad(v: int) -> string { return v < 10 ? "0" + v : "" + v; }
+    property <length> row1: 66px;
+    property <length> row2: 134px;
+    property <length> fx: 388px;       // first time field
+    property <length> fstep: 98px;     // distance between time fields
+
+    // ===== phase 1: pick the dates =====
+    if PlotState.phase == 1: ToolCard {
+        title: PlotState.mode == 1 ? "Export to USB: select date" : PlotState.mode == 2 ? "Replay: select date" : "Select date"; title-font: 24px;
+        card-w: 720px; card-h: 430px;
+        close => { PlotState.open-pick = 0; PlotState.phase = 0; }
+        TouchArea { clicked => { PlotState.open-pick = 0; } }
+
+        // Enable date range
+        Rectangle {
+            x: 24px; y: 12px; width: 330px; height: 40px;
+            Rectangle {
+                x: 0; y: 4px; width: 32px; height: 32px; border-radius: 8px;
+                border-width: 2px; border-color: #ffffffa0;
+                background: PlotState.range-on ? Theme.accent : transparent;
+                if PlotState.range-on: Path {
+                    x: 5px; y: 7px; width: 22px; height: 18px; viewbox-width: 16; viewbox-height: 14;
+                    commands: "M 1 7 L 6 12 L 15 2"; stroke: #ffffff; stroke-width: 2.6px;
+                }
+            }
+            Text { x: 46px; text: "Enable date range"; color: #ffffff; font-size: 21px; vertical-alignment: center; }
+            TouchArea { clicked => { PlotState.open-pick = 0; PlotState.toggle-range(); } }
+        }
+
+        // start row
+        Text { x: 24px; y: root.row1; height: 56px; text: "Start date"; color: #ffffffd8; font-size: 19px; vertical-alignment: center; }
+        PickField { x: 160px; y: root.row1; width: 214px; height: 56px; font: 23px; text: PlotState.start-text;
+                    clicked => { PlotState.open-pick = PlotState.open-pick == 1 ? 0 : 1; } }
+        // end row
+        Text { x: 24px; y: root.row2; height: 56px; text: "End date"; color: #ffffffd8; font-size: 19px; vertical-alignment: center;
+               opacity: PlotState.range-on ? 1.0 : 0.45; }
+        PickField { x: 160px; y: root.row2; width: 214px; height: 56px; font: 23px; text: PlotState.end-text; enabled: PlotState.range-on;
+                    clicked => { PlotState.open-pick = PlotState.open-pick == 2 ? 0 : 2; } }
+
+        // times: h : m : s for both rows
+        for idx in 6: PickField {
+            x: root.fx + Math.mod(idx, 3) * root.fstep; y: idx < 3 ? root.row1 : root.row2; width: 76px; height: 56px;
+            enabled: idx < 3 || PlotState.range-on;
+            text: root.pad(PlotState.times[idx]); font: 21px;
+            clicked => { PlotState.open-pick = PlotState.open-pick == idx + 3 ? 0 : idx + 3; }
+        }
+        for r in 2: Rectangle {
+            y: r == 0 ? root.row1 : root.row2; height: 56px; opacity: (r == 0 || PlotState.range-on) ? 1.0 : 0.45;
+            Text { x: root.fx + 76px; width: 22px; text: ":"; color: #ffffff; font-size: 24px; horizontal-alignment: center; vertical-alignment: center; }
+            Text { x: root.fx + 76px + root.fstep; width: 22px; text: ":"; color: #ffffff; font-size: 24px; horizontal-alignment: center; vertical-alignment: center; }
+        }
+
+        // buttons
+        if PlotState.mode == 0: Rectangle {
+            for name[i] in ["Bar chart", "Freq trend", "Combine", "Cancel"]: DlgButton {
+                property <length> bw: (parent.width - 48px - 30px) / 4;
+                x: 24px + i * (self.bw + 10px); y: parent.height - 76px; width: self.bw; height: 58px; font: 19px;
+                text: name; primary: i == 0;
+                clicked => {
+                    PlotState.open-pick = 0;
+                    if (i == 0) { PlotState.run(1); }
+                    if (i == 1) { PlotState.run(0); }
+                    if (i == 2) { PlotState.run(2); }
+                    if (i == 3) { PlotState.phase = 0; }
+                }
+            }
+        }
+        if PlotState.mode >= 1: Rectangle {
+            DlgButton { x: 24px; y: parent.height - 76px; width: (parent.width - 58px) / 2; height: 58px; font: 21px; text: "Cancel";
+                        clicked => { PlotState.open-pick = 0; PlotState.phase = 0; } }
+            DlgButton { x: 34px + (parent.width - 58px) / 2; y: parent.height - 76px; width: (parent.width - 58px) / 2; height: 58px; font: 21px;
+                        text: PlotState.mode == 2 ? "Start replay" : "Export CSV"; primary: true;
+                        clicked => { PlotState.open-pick = 0; PlotState.run(PlotState.mode == 2 ? 20 : 10); } }
+        }
+
+        // hour / minute / second lists (declared last = on top)
+        if PlotState.open-pick >= 3: NumberList {
+            property <int> idx: PlotState.open-pick - 3;
+            x: root.fx + Math.mod(self.idx, 3) * root.fstep; width: 76px; row-h: 42px; font: 21px; rows: 4;
+            y: (self.idx < 3 ? root.row1 : root.row2) + 62px;
+            count: Math.mod(self.idx, 3) == 0 ? 24 : 60;
+            current: PlotState.times[self.idx];
+            picked(v) => { PlotState.time-pick(self.idx, v); PlotState.open-pick = 0; }
+        }
+    }
+
+    // the big calendar for the start or the end date
+    if PlotState.phase == 1 && PlotState.open-pick == 1: CalendarModal {
+        title: PlotState.start-title; can-next: PlotState.start-next; days: PlotState.start-days;
+        month-step(s) => { PlotState.cal-step(0, s); }
+        day-picked(d) => { PlotState.cal-pick(0, d); PlotState.open-pick = 0; }
+        close => { PlotState.open-pick = 0; }
+    }
+    if PlotState.phase == 1 && PlotState.open-pick == 2: CalendarModal {
+        title: PlotState.end-title; can-next: PlotState.end-next; days: PlotState.end-days;
+        month-step(s) => { PlotState.cal-step(1, s); }
+        day-picked(d) => { PlotState.cal-pick(1, d); PlotState.open-pick = 0; }
+        close => { PlotState.open-pick = 0; }
+    }
+
+    // ===== phase 2: loading =====
+    if PlotState.phase == 2: ToolCard {
+        title: PlotState.mode == 1 ? "Exporting to USB" : "Loading data"; title-font: 24px; card-w: 520px; card-h: 240px; closable: true;
+        close => { PlotState.phase = 0; }
+        Text { y: 34px; width: parent.width; height: 40px; text: PlotState.mode == 1 ? "Writing the file ..." : "Reading the readings ...";
+               color: #ffffff; font-size: 23px; horizontal-alignment: center; vertical-alignment: center; }
+        Text { y: 78px; width: parent.width; height: 28px; text: "This takes a moment"; color: #ffffff90; font-size: 16px;
+               horizontal-alignment: center; vertical-alignment: center; }
+        Rectangle {
+            x: 40px; y: 140px; width: parent.width - 80px; height: 6px; border-radius: 3px; background: #ffffff1c; clip: true;
+            Rectangle {
+                width: parent.width * 0.3; height: parent.height; border-radius: 3px; background: Theme.accent;
+                x: (Math.mod(animation-tick() / 1s, 1.2) / 1.2) * (parent.width * 1.3) - parent.width * 0.3;
+            }
+        }
+    }
+
+    // ===== phase 4: message (no data, wrong dates, database error, export done) =====
+    if PlotState.phase == 4: ToolCard {
+        title: PlotState.msg-title; title-font: 24px; card-w: 600px; card-h: 330px; closable: true;
+        close => { PlotState.phase = 0; }
+        Rectangle { x: 28px; y: 24px; width: 7px; height: 130px; border-radius: 3px;
+                    background: PlotState.msg-ok ? Theme.normal : PlotState.msg-warn ? Theme.warning : Theme.emergency; }
+        Text { x: 52px; y: 18px; width: parent.width - 80px; height: 142px; text: PlotState.msg-text;
+               color: #ffffff; font-size: 20px; wrap: word-wrap; vertical-alignment: center; }
+        DlgButton { x: 24px; y: parent.height - 84px; width: parent.width - 48px; height: 64px; font: 22px; text: "OK"; primary: true;
+                    clicked => { PlotState.phase = PlotState.msg-ok ? 0 : 1; } }
+    }
+}

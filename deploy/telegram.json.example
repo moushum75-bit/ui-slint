@@ -1,0 +1,11 @@
+{
+  "enabled": true,
+  "token": "PUT-THE-BOT-TOKEN-HERE",
+  "chat_id": "PUT-THE-CHAT-ID-HERE",
+  "allowed": [],
+  "commands": true,
+  "reports": [
+    {"time": "08:00", "period": "yesterday"},
+    {"time": "08:05", "period": "week", "weekday": "mon", "csv": false}
+  ]
+}

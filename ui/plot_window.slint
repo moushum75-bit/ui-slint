@@ -1,0 +1,196 @@
+// Chart window: frequency trend, distribution (bar chart + pie), or both.
+// The trend paths come from Rust in real pixels of the plot (same trick as trend.slint).
+import { Theme } from "theme.slint";
+import { PlotState } from "plot_state.slint";
+
+component Card inherits Rectangle {
+    background: #131821; border-radius: 14px; border-width: 1px; border-color: #ffffff18;
+}
+
+component TrendPlot inherits Card {
+    Text { x: 16px; y: 6px; height: 26px; vertical-alignment: center;
+           text: "Frequency trend, " + PlotState.chart-title; color: #ffffffe0; font-size: 14px; font-weight: 500; }
+    plot := Rectangle {
+        x: 60px; y: 58px; width: parent.width - 60px - 24px; height: parent.height - 58px - 26px;
+        init => { PlotState.plot-w = self.width; PlotState.plot-h = self.height; }
+        changed width => { PlotState.plot-w = self.width; }
+        changed height => { PlotState.plot-h = self.height; }
+        Rectangle { x: -3px; y: -3px; width: parent.width + 6px; height: parent.height + 6px; border-radius: 6px;
+                    background: #060a12c8; border-width: 1px; border-color: #ffffff14; }
+        Path { width: 100%; height: 100%; viewbox-width: plot.width / 1px; viewbox-height: plot.height / 1px;
+               fill: transparent; commands: PlotState.t-grid; stroke: #ffffff40; stroke-width: 1.2px; }
+        Path { width: 100%; height: 100%; viewbox-width: plot.width / 1px; viewbox-height: plot.height / 1px;
+               fill: transparent; commands: PlotState.t-ref; stroke: #ffffffd8; stroke-width: 1.6px; }
+        Path { width: 100%; height: 100%; viewbox-width: plot.width / 1px; viewbox-height: plot.height / 1px;
+               fill: transparent; commands: PlotState.t-lim-alert; stroke: Theme.alert; stroke-width: 1.3px; }
+        Path { width: 100%; height: 100%; viewbox-width: plot.width / 1px; viewbox-height: plot.height / 1px;
+               fill: transparent; commands: PlotState.t-lim-warning; stroke: Theme.warning; stroke-width: 1.3px; }
+        Path { width: 100%; height: 100%; viewbox-width: plot.width / 1px; viewbox-height: plot.height / 1px;
+               fill: transparent; commands: PlotState.t-lim-emergency; stroke: Theme.emergency; stroke-width: 1.3px; }
+        Path { width: 100%; height: 100%; viewbox-width: plot.width / 1px; viewbox-height: plot.height / 1px;
+               commands: PlotState.t-area;
+               fill: @linear-gradient(180deg, Theme.normal.with-alpha(0.28) 0%, Theme.normal.with-alpha(0.0) 100%); }
+        for ln[i] in PlotState.t-lines: Path {   // the trace: one path per status, the worse ones drawn on top
+            width: 100%; height: 100%; viewbox-width: plot.width / 1px; viewbox-height: plot.height / 1px;
+            fill: transparent; commands: ln; stroke-width: 1.7px;
+            stroke: i == 0 ? Theme.normal : i == 1 ? Theme.alert : i == 2 ? Theme.warning : Theme.emergency;
+        }
+    }
+    for l[i] in ["Normal", "Alert", "Warning", "Emergency"]: Rectangle {   // what the colours of the trace mean
+        x: 16px + i * 80px; y: 32px; width: 78px; height: 20px;
+        Rectangle { x: 0; y: 5px; width: 10px; height: 10px; border-radius: 5px;
+                    background: i == 0 ? Theme.normal : i == 1 ? Theme.alert : i == 2 ? Theme.warning : Theme.emergency; }
+        Text { x: 15px; text: l; color: #ffffffb8; font-size: 12px; vertical-alignment: center; }
+    }
+    Text { x: 340px; y: 32px; width: parent.width - 356px; height: 20px; horizontal-alignment: right; vertical-alignment: center;
+           font-size: 12px; color: #ffffffd0; overflow: elide;
+           text: "Min " + PlotState.legend-min + "     Max " + PlotState.legend-max + "     Avg " + PlotState.legend-avg; }
+    for zb[i] in ["−", "+"]: Rectangle {   // zoom out / in
+        x: parent.width - 96px + i * 40px; y: 4px; width: 34px; height: 26px; border-radius: 13px; visible: !PlotState.saving;
+        background: zt.pressed ? #ffffff30 : #ffffff18; border-width: 1px; border-color: #ffffff30;
+        Text { text: zb; color: #ffffffe0; font-size: 18px; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; }
+        zt := TouchArea { clicked => { PlotState.zoom-step(i == 0 ? -1 : 1); } }
+    }
+
+    // gestures: pinch = zoom, drag = move, double tap = everything
+    TouchArea {
+        x: plot.x; y: plot.y; width: plot.width; height: plot.height;
+        property <length> x0;
+        pointer-event(e) => {
+            if (e.kind == PointerEventKind.down) { PlotState.pan-started(); self.x0 = self.mouse-x; }
+        }
+        moved => { PlotState.pan((self.mouse-x - self.x0) / plot.width); }
+        double-clicked => { PlotState.zoom-reset(); }
+    }
+    ScaleRotateGestureHandler {
+        x: plot.x; y: plot.y; width: plot.width; height: plot.height;
+        started => { PlotState.pinch-started(); }
+        updated => { PlotState.pinch(self.scale, self.center.x / self.width); }
+    }
+    if PlotState.zoomed && !PlotState.saving: Rectangle {
+        x: parent.width - 294px; y: 4px; width: 126px; height: 26px; border-radius: 13px; background: #ffffff18; border-width: 1px; border-color: #ffffff30;
+        Text { text: "Reset zoom"; color: #ffffffd8; font-size: 13px; horizontal-alignment: center; vertical-alignment: center; }
+        TouchArea { clicked => { PlotState.zoom-reset(); } }
+    }
+    for r in PlotState.t-tags: Text {   // "ALERT 50.40" just above its line, at the right
+        x: plot.x + plot.width - 128px; width: 124px; horizontal-alignment: right; vertical-alignment: bottom;
+        y: r.high ? max(plot.y + 1px, plot.y + r.pos * plot.height - 14px) : min(plot.y + plot.height - 13px, plot.y + r.pos * plot.height + 2px); height: 13px; text: r.text; font-size: 10px; font-weight: 600;
+        color: r.level == 1 ? Theme.alert : r.level == 2 ? Theme.warning : Theme.emergency;
+    }
+    if !PlotState.saving: Rectangle {   // save this graph to the Gallery
+        x: parent.width - 160px; y: 4px; width: 56px; height: 26px; border-radius: 13px;
+        background: sv.pressed ? #ffffff30 : #ffffff18; border-width: 1px; border-color: #ffffff30;
+        Text { text: "Save"; color: #ffffffe0; font-size: 13px; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; }
+        sv := TouchArea { clicked => { PlotState.save(0, root.x, root.y, root.width, root.height); } }
+    }
+    for t in PlotState.t-yticks: Text {
+        x: plot.x - 54px; width: 46px; horizontal-alignment: right; vertical-alignment: center;
+        y: plot.y + t.pos * plot.height - 8px; height: 16px; text: t.text; color: #ffffff78; font-size: 11px;
+    }
+    for t in PlotState.t-xticks: Text {
+        x: plot.x + t.pos * plot.width - 40px; width: 80px; horizontal-alignment: center;
+        y: plot.y + plot.height + 4px; text: t.text; color: #ffffff78; font-size: 11px;
+    }
+}
+
+component BarsCard inherits Card {
+    property <length> area-w: root.width * 0.64 - 30px;
+    property <length> col-h: root.height - 60px - 10px;
+    Text { x: 16px; y: 6px; height: 26px; vertical-alignment: center;
+           text: "Frequency distribution, " + PlotState.chart-title + "  (hours per band, Hz)";
+           color: #ffffffe0; font-size: 14px; font-weight: 500; }
+    Text { x: 16px; y: 32px; width: parent.width - 330px; height: 20px; horizontal-alignment: left; vertical-alignment: center;
+           font-size: 12px; color: #ffffffd0; overflow: elide;
+           text: "Min " + PlotState.legend-min + "     Max " + PlotState.legend-max + "     Avg " + PlotState.legend-avg; }
+    Text { x: root.width - 300px; y: 32px; width: 284px; height: 20px; horizontal-alignment: right; vertical-alignment: center;
+           text: PlotState.nodata-text; color: #ffffff80; font-size: 12px; }
+    for zb[i] in ["−", "+"]: Rectangle {   // zoom out / in
+        x: parent.width - 96px + i * 40px; y: 4px; width: 34px; height: 26px; border-radius: 13px; visible: !PlotState.saving;
+        background: zt.pressed ? #ffffff30 : #ffffff18; border-width: 1px; border-color: #ffffff30;
+        Text { text: zb; color: #ffffffe0; font-size: 18px; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; }
+        zt := TouchArea { clicked => { PlotState.bars-zoom = i == 0 ? Math.max(1.0, PlotState.bars-zoom / 1.5) : Math.min(40.0, PlotState.bars-zoom * 1.5); } }
+    }
+    if PlotState.bars-zoom > 1.01 && !PlotState.saving: Rectangle {
+        x: parent.width - 294px; y: 4px; width: 126px; height: 26px; border-radius: 13px; background: #ffffff18; border-width: 1px; border-color: #ffffff30;
+        Text { text: "x" + Math.round(PlotState.bars-zoom) + "  reset"; color: #ffffffd8; font-size: 13px; horizontal-alignment: center; vertical-alignment: center; }
+        TouchArea { clicked => { PlotState.bars-zoom = 1.0; } }
+    }
+
+    for b[i] in PlotState.bars: Rectangle {
+        property <length> colw: root.area-w / 7;
+        x: 16px + i * self.colw; y: 60px; width: self.colw; height: root.col-h;
+        property <length> bar-max: self.height - 18px - 34px;
+        // zoom: a small band grows until it fills the column (the numbers above stay the real hours)
+        property <length> bar-h: b.frac > 0 ? max(3px, Math.min(1.0, b.frac * PlotState.bars-zoom) * self.bar-max) : 0px;
+        Rectangle { x: (parent.colw - 34px) / 2; width: 34px; height: parent.bar-h; y: parent.height - 18px - self.height;
+                    border-radius: 4px; background: b.color; }
+        Text { x: 0; width: parent.colw; y: parent.height - 18px - parent.bar-h - 32px; height: 30px;
+               text: b.value + "\n" + b.percent; color: #ffffffd0; font-size: 10px;
+               horizontal-alignment: center; vertical-alignment: bottom; }
+        Text { x: 0; width: parent.colw; y: parent.height - 16px; height: 16px; text: b.label; color: #ffffff90;
+               font-size: 10px; horizontal-alignment: center; vertical-alignment: center; }
+    }
+
+    if !PlotState.saving: Rectangle {   // save the bar chart and pie to the Gallery
+        x: parent.width - 160px; y: 4px; width: 56px; height: 26px; border-radius: 13px;
+        background: bs.pressed ? #ffffff30 : #ffffff18; border-width: 1px; border-color: #ffffff30;
+        Text { text: "Save"; color: #ffffffe0; font-size: 13px; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; }
+        bs := TouchArea { clicked => { PlotState.save(1, root.x, root.y, root.width, root.height); } }
+    }
+    ScaleRotateGestureHandler {   // pinch on the bars: zoom their heights
+        x: 0; y: 56px; width: root.width * 0.66; height: root.height - 56px;
+        property <float> z0: 1.0;
+        started => { self.z0 = PlotState.bars-zoom; }
+        updated => { PlotState.bars-zoom = Math.max(1.0, Math.min(40.0, self.z0 * self.scale)); }
+    }
+    TouchArea { x: 0; y: 56px; width: root.width * 0.66; height: root.height - 56px; double-clicked => { PlotState.bars-zoom = 1.0; } }
+
+    // pie: inside / outside 49.50 - 50.50 Hz
+    property <length> pie-d: min(root.height - 108px, root.width * 0.26);
+    Rectangle {
+        x: root.width * 0.66 + (root.width * 0.34 - self.width) / 2; y: 62px; width: root.pie-d; height: root.pie-d;
+        Path { width: 100%; height: 100%; viewbox-width: 100; viewbox-height: 100; commands: PlotState.pie-out; fill: #f87171; }
+        Path { width: 100%; height: 100%; viewbox-width: 100; viewbox-height: 100; commands: PlotState.pie-in; fill: #4caf50; }
+    }
+    Rectangle {
+        x: root.width * 0.66 + 12px; y: 62px + root.pie-d + 6px; width: root.width * 0.34 - 24px; height: 36px;
+        VerticalLayout {
+            Text { text: "■ " + PlotState.pie-in-text; color: #4caf50; font-size: 11px; horizontal-alignment: center; }
+            Text { text: "■ " + PlotState.pie-out-text; color: #f87171; font-size: 11px; horizontal-alignment: center; }
+        }
+    }
+}
+
+export component PlotWindow inherits Rectangle {
+    if PlotState.phase == 3: Rectangle {
+        background: #0e121a;
+        TouchArea { }   // block touches behind the window
+        property <length> top: 46px;
+        property <length> area-h: root.height - self.top - 10px;
+        property <length> split: self.area-h * 0.56;
+
+        Text { x: 16px; y: 0; height: 46px; vertical-alignment: center; color: #ffffff; font-size: 17px; font-weight: 600;
+               text: PlotState.kind == 0 ? "Frequency trend" : PlotState.kind == 1 ? "Frequency distribution" : "Frequency trend and distribution"; }
+        Rectangle {
+            x: parent.width - 56px; y: 0; width: 56px; height: 46px; visible: !PlotState.saving;
+            Path { x: 22px; y: 17px; width: 12px; height: 12px; viewbox-width: 12; viewbox-height: 12;
+                   commands: "M 0 0 L 12 12 M 12 0 L 0 12"; stroke: #ffffffd0; stroke-width: 1.8px; }
+            TouchArea { clicked => { PlotState.phase = 0; } }
+        }
+        if PlotState.kind == 2 && !PlotState.saving: Rectangle {   // both graphs in one picture
+            x: parent.width - 230px; y: 9px; width: 160px; height: 28px; border-radius: 14px;
+            background: cs.pressed ? #ffffff30 : #ffffff18; border-width: 1px; border-color: #ffffff30;
+            Text { text: "Save combined"; color: #ffffffe0; font-size: 13px; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; }
+            cs := TouchArea { clicked => { PlotState.save(2, 0px, 0px, root.width, root.height); } }
+        }
+        if PlotState.kind != 1: TrendPlot {
+            x: 10px; y: parent.top; width: parent.width - 20px;
+            height: PlotState.kind == 0 ? parent.area-h : parent.split - 4px;
+        }
+        if PlotState.kind != 0: BarsCard {
+            x: 10px; width: parent.width - 20px;
+            y: PlotState.kind == 1 ? parent.top : parent.top + parent.split + 4px;
+            height: PlotState.kind == 1 ? parent.area-h : parent.area-h - parent.split - 4px;
+        }
+    }
+}

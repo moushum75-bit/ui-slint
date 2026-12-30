@@ -1,0 +1,141 @@
+// Floating bottom sheet with a grab handle on the bottom edge: 15 buttons
+// (3 rows x 5). It covers only the alerts/statistics card under its heading.
+// Open: tap the handle, or swipe up from it.
+// Close: swipe down on the sheet, tap outside it, or tap the handle.
+import { Theme } from "theme.slint";
+
+// Flat button for the sheet: a small coloured icon chip + label.
+// `hue` colours the chip: blue for normal actions, amber / red for the ones
+// that switch something off. No shadows (cheaper for the Pi's GPU).
+component SheetButton inherits Rectangle {
+    in property <image> icon;
+    in property <string> label;
+    in property <bool> active;
+    in property <color> hue: Theme.accent;
+    callback clicked;
+    height: 50px;
+    border-radius: 10px;
+    background: ta.pressed ? #34435e : root.active ? #2a3a58 : #222c3d;
+    border-width: 1px;
+    border-color: root.active ? Theme.accent : #ffffff1a;
+    animate background { duration: 120ms; }
+    HorizontalLayout {
+        padding-left: 14px;
+        spacing: 12px;
+        alignment: start;
+        VerticalLayout {
+            alignment: center;
+            Rectangle {   // icon chip
+                width: 30px; height: 30px; border-radius: 8px;
+                background: root.hue.with-alpha(0.14);
+                Image { source: root.icon; width: 18px; height: 18px; colorize: root.hue; }
+            }
+        }
+        Text { text: root.label; color: #e8eef7; font-size: 14px; font-weight: 500; vertical-alignment: center; }
+    }
+    ta := TouchArea { clicked => { root.clicked(); } }
+}
+
+export component Drawer inherits Rectangle {
+    in-out property <bool> open;
+    in-out property <bool> hold;
+    in property <length> sheet-top;     // from app.slint: just under the "Today's statistics" heading
+    in property <length> side: 10px;    // same outer margin as the cards
+    callback action(string);
+    callback display-off();
+
+    // tap anywhere outside the sheet to close it (invisible, no dimming)
+    if root.open: TouchArea { clicked => { root.open = false; } }
+
+    // floating sheet: see-through glass, slides up from the bottom edge and
+    // stops under the statistics heading, so the trend is never covered
+    panel := Rectangle {
+        x: root.side; width: root.width - 2 * root.side;
+        // at least 214 px (3 rows of buttons): on small screens the sheet grows upward over the trend
+        // instead of cutting off the last row (Wi-Fi / Date & time / Settings ...)
+        height: max(root.height - root.sheet-top - root.side, 214px);
+        y: root.open ? root.height - self.height - root.side : root.height + 4px;
+        animate y { duration: 260ms; easing: cubic-bezier(0.2, 0.8, 0.2, 1); }
+        border-radius: 16px;
+        // solid graphite: calm, and the buttons read clearly
+        background: @linear-gradient(180deg, #1b2433f4 0%, #111824f8 100%);
+        border-width: 1px; border-color: #ffffff1f;
+        Rectangle {   // thin accent line along the top edge
+            x: 16px; y: 0; width: parent.width - 32px; height: 1px;
+            background: Theme.accent.with-alpha(0.45);
+        }
+
+        TouchArea {   // swipe down on the sheet to close
+            moved => { if (self.mouse-y - self.pressed-y > 30px) { root.open = false; } }
+        }
+        // 3 rows x 5 buttons; unused ones say "coming in the next step"
+        GridLayout {
+            padding-left: 50px; padding-right: 50px; padding-top: 22px; padding-bottom: 16px;
+            spacing-horizontal: 14px; spacing-vertical: 10px;
+            Row {
+                SheetButton {
+                    icon: root.hold ? @image-url("icons/play_arrow.svg") : @image-url("icons/pause.svg");
+                    label: root.hold ? "Resume" : "Pause"; active: root.hold;
+                    clicked => { root.hold = !root.hold; }
+                }
+                SheetButton { icon: @image-url("icons/monitor_heart.svg"); label: "Pi Health"; clicked => { root.action("health"); } }
+                SheetButton { icon: @image-url("icons/monitoring.svg"); label: "History"; clicked => { root.action("history"); } }
+                SheetButton { icon: @image-url("icons/volume_up.svg"); label: "Volume"; clicked => { root.action("volume"); } }
+                SheetButton { icon: @image-url("icons/photo_camera.svg"); label: "Snapshot"; clicked => { root.action("snapshot"); } }
+            }
+            Row {
+                SheetButton { icon: @image-url("icons/photo_library.svg"); label: "Gallery"; clicked => { root.action("gallery"); } }
+                SheetButton { icon: @image-url("icons/cloud_upload.svg"); label: "Upload"; clicked => { root.action("upload"); } }
+                SheetButton { icon: @image-url("icons/usb.svg"); label: "USB export"; clicked => { root.action("usb export"); } }
+                SheetButton { icon: @image-url("icons/power_settings_new.svg"); label: "Shutdown"; hue: Theme.emergency; clicked => { root.action("shutdown"); } }
+                SheetButton { icon: @image-url("icons/monitor_off.svg"); label: "Display off"; hue: Theme.warning; clicked => { root.open = false; root.display-off(); } }
+            }
+            Row {
+                SheetButton { icon: @image-url("icons/wifi.svg"); label: "Wi-Fi"; clicked => { root.action("wi-fi"); } }
+                SheetButton { icon: @image-url("icons/replay.svg"); label: "Replay"; clicked => { root.action("replay"); } }
+                SheetButton { icon: @image-url("icons/settings.svg"); label: "Settings"; clicked => { root.action("settings"); } }
+                SheetButton { icon: @image-url("icons/info.svg"); label: "About"; clicked => { root.action("about"); } }
+                SheetButton { icon: @image-url("icons/restart_alt.svg"); label: "Restart"; hue: Theme.emergency; clicked => { root.action("restart"); } }
+            }
+        }
+    }
+
+    // pull tab: bottom centre when closed, rides on the sheet's top edge when
+    // open. The visible tab is 240 x 30; the touch zone around it is bigger
+    // (300 x 56) so it is easy to hit with a finger.
+    tab := Rectangle {
+        width: 132px; height: 22px;
+        x: (root.width - self.width) / 2;
+        y: root.open ? panel.y - self.height + 1px : root.height - self.height;
+        animate y { duration: 260ms; easing: cubic-bezier(0.2, 0.8, 0.2, 1); }
+        border-top-left-radius: 12px; border-top-right-radius: 12px;
+        background: handle.pressed ? #2a3a58 : #1b2433;
+        border-width: 1px;
+        border-color: root.open || handle.pressed ? Theme.accent.with-alpha(0.6) : #ffffff38;
+        animate background { duration: 120ms; }
+        HorizontalLayout {
+            alignment: center; spacing: 6px;
+            Path {   // chevron: up when closed, down when open
+                width: 16px; height: 9px; y: (parent.height - self.height) / 2;
+                viewbox-width: 22; viewbox-height: 12;
+                commands: root.open ? "M 3 3 L 11 9 L 19 3" : "M 3 9 L 11 3 L 19 9";
+                stroke: #ffffffd0; stroke-width: 2.5px; fill: transparent;
+            }
+            Text {
+                text: root.open ? "CLOSE" : "CONTROLS";
+                color: #ffffffc0; font-size: 9px; font-weight: 600; letter-spacing: 1px;
+                vertical-alignment: center;
+            }
+        }
+    }
+    handle := TouchArea {
+        width: 170px; height: 38px;
+        x: (root.width - self.width) / 2;
+        y: tab.y + tab.height - self.height + (root.open ? 13px : 0px);
+        clicked => { root.open = !root.open; }
+        moved => {
+            if (self.pressed-y - self.mouse-y > 14px) { root.open = true; }
+            if (self.mouse-y - self.pressed-y > 14px) { root.open = false; }
+        }
+    }
+}

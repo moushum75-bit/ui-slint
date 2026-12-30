@@ -1,0 +1,15 @@
+// Lets the kiosk user (rbd) do what the drawer buttons need, without a password and also from a
+// service that has no desktop session. Installed by deploy/install-permissions.sh.
+polkit.addRule(function(action, subject) {
+    if (subject.user != "rbd") { return; }
+    var id = action.id;
+    if (id.indexOf("org.freedesktop.udisks2.filesystem-mount") == 0 ||      // USB export
+        id.indexOf("org.freedesktop.udisks2.filesystem-unmount") == 0 ||
+        id.indexOf("org.freedesktop.timedate1.") == 0 ||                    // Date & time
+        id.indexOf("org.freedesktop.login1.reboot") == 0 ||                 // Restart > Reboot Pi
+        id.indexOf("org.freedesktop.login1.power-off") == 0 ||
+        id == "org.freedesktop.NetworkManager.settings.modify.system" ||    // Wi-Fi: forget / add a network
+        id == "org.freedesktop.NetworkManager.network-control") {
+        return polkit.Result.YES;
+    }
+});

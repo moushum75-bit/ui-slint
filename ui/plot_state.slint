@@ -1,0 +1,69 @@
+// State of the plot popup and chart window. Rust (src/plot_ui.rs) fills it.
+//   phase 0 closed | 1 pick dates | 2 loading | 3 chart window | 4 message box
+import { CalDay } from "dialog_parts.slint";
+import { Tick } from "trend.slint";
+
+export struct BarItem { label: string, value: string, percent: string, frac: float, color: color }
+// label of a reference line: height on the plot (0 top .. 1 bottom), "ALERT 50.40", status 1..3
+export struct RefTag { pos: float, text: string, level: int, high: bool }
+
+export global PlotState {
+    in-out property <int> phase;
+    in-out property <int> open-pick;        // 0 none | 1 start calendar | 2 end calendar | 3..8 time list (sh sm ss eh em es)
+    in-out property <bool> range-on;
+    in property <string> start-text;
+    in property <string> end-text;
+    in property <[int]> times;              // start h m s, end h m s
+    in property <string> start-title;
+    in property <bool> start-next: true;
+    in property <[CalDay]> start-days;
+    in property <string> end-title;
+    in property <bool> end-next: true;
+    in property <[CalDay]> end-days;
+    in property <string> msg-title;
+    in property <string> msg-text;
+    in property <bool> msg-warn;
+    in property <bool> msg-ok;               // green bar (a success message)
+    in property <int> mode;                  // 0 plots | 1 export to a USB stick
+
+    // chart window
+    in property <int> kind;                 // 0 trend | 1 bars | 2 both
+    in property <string> chart-title;
+    in-out property <length> plot-w;        // size of the trend plot, written by the window,
+    in-out property <length> plot-h;        // read by Rust to draw the paths in real pixels
+    in property <[string]> t-lines;           // the trace, one path per status (normal, alert, warning, emergency)
+    in property <string> legend-min;
+    in property <string> legend-max;
+    in property <string> legend-avg;
+    in-out property <float> bars-zoom: 1.0;   // bar chart: heights x1 .. x40, so small bands show
+    in property <string> t-area;
+    in property <string> t-grid;
+    in property <string> t-ref;              // solid 50 Hz line
+    in property <string> t-lim-alert;        // dotted limit lines, high and low
+    in property <string> t-lim-warning;
+    in property <string> t-lim-emergency;
+    in property <[RefTag]> t-tags;
+    in-out property <bool> saving;           // hides the buttons while the picture is taken
+    callback save(int, length, length, length, length); // 0 trend, 1 bars, 2 both; x, y, width, height of the area
+    in property <[Tick]> t-xticks;
+    in property <[Tick]> t-yticks;
+    in property <[BarItem]> bars;
+    in property <string> nodata-text;
+    in property <string> pie-in;
+    in property <string> pie-out;
+    in property <string> pie-in-text;
+    in property <string> pie-out-text;
+
+    in property <bool> zoomed;               // the trend shows only a part of the range
+    callback pinch-started();                // two fingers: zoom the time axis
+    callback pinch(float, float);            // scale since the start, centre as a fraction of the plot width
+    callback pan-started();                  // one finger: move the zoomed part
+    callback pan(float);                     // finger movement as a fraction of the plot width
+    callback zoom-step(int);                 // - / + buttons: zoom the time axis 1.5 times
+    callback zoom-reset();                   // double tap
+    callback toggle-range();
+    callback cal-step(int, int);            // which (0 start, 1 end), step
+    callback cal-pick(int, int);            // which, day
+    callback time-pick(int, int);           // index 0..5, value
+    callback run(int);                      // 0 trend, 1 bars, 2 both
+}

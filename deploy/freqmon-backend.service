@@ -1,0 +1,17 @@
+# Python backend: serial meter, alarms, GPIO, sound, database.   sudo cp ... /etc/systemd/system/
+[Unit]
+Description=Frequency monitor backend
+After=network-online.target sound.target
+
+[Service]
+User=rbd
+WorkingDirectory=/home/rbd/Motiur/freqmon
+ExecStart=/usr/bin/python3 /home/rbd/Motiur/freqmon/freqmon_backend.py --data-dir /home/rbd/Motiur/freqmon/data
+# pw-play (alert sound) talks to rbd's PipeWire: run once  sudo loginctl enable-linger rbd
+Environment=XDG_RUNTIME_DIR=/run/user/1000
+SupplementaryGroups=dialout gpio i2c audio
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

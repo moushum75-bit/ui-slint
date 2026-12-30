@@ -1,0 +1,195 @@
+// Replay window: plays the stored readings of a date range at 1x .. 64x.
+// Shows only what the main window shows first: the status pill (state, frequency, time) and the graph.
+// The speed buttons and Pause / Resume live in the pill. Rust (src/replay_ui.rs) fills ReplayState.
+import { Theme } from "theme.slint";
+import { Tick } from "trend.slint";
+import { RefTag } from "plot_state.slint";
+
+export global ReplayState {
+    in-out property <bool> open;
+    in property <string> range-text;     // "2026-11-22 10:00:00 to 12:00:00"
+    in property <string> status-text;    // "High warning"
+    in property <int> level;             // 0 normal, 1 alert, 2 warning, 3 emergency (DFDT counts as emergency)
+    in property <string> freq-text;      // "51.024 Hz"
+    in property <string> time-text;      // "10:42:17"
+    in property <string> date-text;      // "Sun 22 Nov 2026"
+    in property <string> note-text;      // "Speed 4x, 2 h 00 min range"
+    in property <int> speed-index;       // 0 .. 6 = 1x .. 64x
+    in property <bool> playing;
+    in property <float> progress;        // 0 .. 1
+    in property <string> start-text;
+    in property <string> end-text;
+    in property <string> window-text;    // "last 10 min of replay time"
+    in-out property <length> plot-w;     // size of the plot, written by the window, read by Rust
+    in-out property <length> plot-h;
+    in property <string> grid;
+    in property <string> ref-line;       // solid 50 Hz line
+    in property <string> lim-alert;      // dotted limit lines, high and low
+    in property <string> lim-warning;
+    in property <string> lim-emergency;
+    in property <[RefTag]> tags;         // "ALERT 50.40" above each line
+    in property <string> area;
+    in property <[string]> lines;        // trace per status
+    in property <[Tick]> xticks;
+    in property <[Tick]> yticks;
+    in property <float> head-y: -1;      // where the playing position is on the plot (0 top .. 1 bottom); -1 = no reading
+    callback speed(int);
+    callback toggle();                   // Pause / Resume
+    callback seek(float);                // 0 .. 1
+    callback closed();
+}
+
+export component ReplayWindow inherits Rectangle {
+    pure function level-color(l: int) -> color { return l == 0 ? Theme.normal : l == 1 ? Theme.alert : l == 2 ? Theme.warning : Theme.emergency; }
+
+    if ReplayState.open: Rectangle {
+        background: #000000a8;
+        TouchArea { }   // blocks touches behind
+
+        card := Rectangle {
+            width: parent.width * 0.94; height: parent.height * 0.92;
+            x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+            border-radius: 14px; background: #1b1e25; border-width: 1px; border-color: #ffffff2a;
+            drop-shadow-blur: 30px; drop-shadow-color: #000000a0;
+
+            // header
+            Text { x: 20px; y: 0; height: 44px; text: "Replay"; color: #ffffff; font-size: 19px; font-weight: 600; vertical-alignment: center; }
+            Text { x: 100px; y: 0; width: parent.width - 170px; height: 44px; text: ReplayState.range-text; color: #ffffff90; font-size: 14px;
+                   vertical-alignment: center; overflow: elide; }
+            Rectangle {
+                x: parent.width - 52px; y: 0; width: 52px; height: 44px;
+                Path { x: 20px; y: 15px; width: 12px; height: 12px; viewbox-width: 12; viewbox-height: 12;
+                       commands: "M 0 0 L 12 12 M 12 0 L 0 12"; stroke: #ffffffd0; stroke-width: 1.6px; }
+                TouchArea { clicked => { ReplayState.open = false; ReplayState.closed(); } }
+            }
+            Rectangle { y: 44px; height: 1px; background: #ffffff1c; }
+
+            // ---- the status pill: state, frequency, time | speed buttons, Pause / Resume ----
+            pill := Rectangle {
+                x: 14px; y: 52px; width: parent.width - 28px; height: 94px; border-radius: 16px;
+                background: #131821; border-width: 1px; border-color: #ffffff22;
+                Rectangle {
+                    x: 14px; y: 12px; width: 156px; height: 27px; border-radius: 13px;
+                    background: root.level-color(ReplayState.level).with-alpha(0.22);
+                    border-width: 1px; border-color: root.level-color(ReplayState.level);
+                    Text { text: ReplayState.status-text.to-uppercase(); color: root.level-color(ReplayState.level); font-size: 13px; font-weight: 600;
+                           horizontal-alignment: center; vertical-alignment: center; }
+                }
+                Text { x: 14px; y: 44px; width: 220px; height: 44px; text: ReplayState.freq-text; color: #ffffff; font-size: 36px; font-weight: 500; vertical-alignment: center; }
+                Text { x: 238px; y: 8px; width: 150px; text: "Replay time"; color: #ffffff80; font-size: 12px; }
+                Text { x: 238px; y: 22px; width: parent.width - 238px - 322px; height: 32px; text: ReplayState.time-text; color: #ffffff; font-size: 25px;
+                       font-weight: 500; vertical-alignment: center; }
+                Text { x: 238px; y: 54px; width: parent.width - 238px - 322px; height: 18px; text: ReplayState.date-text; color: #ffffffd0; font-size: 13px;
+                       vertical-alignment: center; overflow: elide; }
+                Text { x: 238px; y: 72px; width: parent.width - 238px - 322px; height: 16px; text: ReplayState.note-text; color: #ffffff80; font-size: 11px;
+                       vertical-alignment: center; overflow: elide; }
+
+                // speed 1x .. 64x
+                for sp[i] in ["1x", "2x", "4x", "8x", "16x", "32x", "64x"]: Rectangle {
+                    x: parent.width - 308px + (i < 4 ? i * 41px : 164px + (i - 4) * 47px); y: 10px;
+                    width: i < 4 ? 38px : 44px; height: 32px; border-radius: 8px;
+                    background: ReplayState.speed-index == i ? #2a5db0 : sa.pressed ? #2f3b52 : #232b3a;
+                    border-width: ReplayState.speed-index == i ? 1px : 0px; border-color: #6aa8ff;
+                    Text { text: sp; color: #ffffff; font-size: 14px; font-weight: ReplayState.speed-index == i ? 600 : 400;
+                           horizontal-alignment: center; vertical-alignment: center; }
+                    sa := TouchArea { clicked => { ReplayState.speed(i); } }
+                }
+                // Pause / Resume
+                Rectangle {
+                    x: parent.width - 308px; y: 50px; width: 294px; height: 34px; border-radius: 17px;
+                    background: pa.pressed ? #2f3b52 : #232b3a; border-width: 1px; border-color: #6aa8ff;
+                    if ReplayState.playing: Rectangle {
+                        x: 98px; y: 9px; width: 16px; height: 16px;
+                        Rectangle { x: 1px; width: 5px; height: 16px; border-radius: 1px; background: #ffffff; }
+                        Rectangle { x: 10px; width: 5px; height: 16px; border-radius: 1px; background: #ffffff; }
+                    }
+                    if !ReplayState.playing: Path {
+                        x: 98px; y: 8px; width: 15px; height: 18px; viewbox-width: 15; viewbox-height: 18; commands: "M 1 1 L 14 9 L 1 17 Z"; fill: #ffffff;
+                    }
+                    Text { x: 122px; text: ReplayState.playing ? "Pause" : "Resume"; color: #ffffff; font-size: 16px; font-weight: 500; vertical-alignment: center; }
+                    pa := TouchArea { clicked => { ReplayState.toggle(); } }
+                }
+            }
+
+            // ---- the graph ----
+            Rectangle {
+                x: 14px; y: 154px; width: parent.width - 28px; height: parent.height - 154px - 62px; border-radius: 14px;
+                background: #10151e; border-width: 1px; border-color: #ffffff1a;
+                for l[i] in ["Normal", "Alert", "Warning", "Emergency"]: Rectangle {
+                    x: 14px + i * 80px; y: 6px; width: 78px; height: 20px;
+                    Rectangle { x: 0; y: 5px; width: 10px; height: 10px; border-radius: 5px;
+                                background: i == 0 ? Theme.normal : i == 1 ? Theme.alert : i == 2 ? Theme.warning : Theme.emergency; }
+                    Text { x: 15px; text: l; color: #ffffffb8; font-size: 12px; vertical-alignment: center; }
+                }
+                Text { x: parent.width - 290px; y: 6px; width: 274px; height: 20px; text: ReplayState.window-text; color: #ffffff80; font-size: 12px;
+                       horizontal-alignment: right; vertical-alignment: center; }
+                plot := Rectangle {
+                    x: 58px; y: 32px; width: parent.width - 58px - 22px; height: parent.height - 32px - 24px;
+                    init => { ReplayState.plot-w = self.width; ReplayState.plot-h = self.height; }
+                    changed width => { ReplayState.plot-w = self.width; }
+                    changed height => { ReplayState.plot-h = self.height; }
+                    Rectangle { x: -3px; y: -3px; width: parent.width + 6px; height: parent.height + 6px; border-radius: 6px;
+                                background: #060a12c8; border-width: 1px; border-color: #ffffff14; }
+                    Path { width: 100%; height: 100%; viewbox-width: plot.width / 1px; viewbox-height: plot.height / 1px;
+                           fill: transparent; commands: ReplayState.grid; stroke: #ffffff40; stroke-width: 1.2px; }
+                    Path { width: 100%; height: 100%; viewbox-width: plot.width / 1px; viewbox-height: plot.height / 1px;
+                           fill: transparent; commands: ReplayState.ref-line; stroke: #ffffffd8; stroke-width: 1.6px; }
+                    Path { width: 100%; height: 100%; viewbox-width: plot.width / 1px; viewbox-height: plot.height / 1px;
+                           fill: transparent; commands: ReplayState.lim-alert; stroke: Theme.alert; stroke-width: 1.3px; }
+                    Path { width: 100%; height: 100%; viewbox-width: plot.width / 1px; viewbox-height: plot.height / 1px;
+                           fill: transparent; commands: ReplayState.lim-warning; stroke: Theme.warning; stroke-width: 1.3px; }
+                    Path { width: 100%; height: 100%; viewbox-width: plot.width / 1px; viewbox-height: plot.height / 1px;
+                           fill: transparent; commands: ReplayState.lim-emergency; stroke: Theme.emergency; stroke-width: 1.3px; }
+                    Path { width: 100%; height: 100%; viewbox-width: plot.width / 1px; viewbox-height: plot.height / 1px;
+                           commands: ReplayState.area;
+                           fill: @linear-gradient(180deg, Theme.normal.with-alpha(0.28) 0%, Theme.normal.with-alpha(0.0) 100%); }
+                    for ln[i] in ReplayState.lines: Path {
+                        width: 100%; height: 100%; viewbox-width: plot.width / 1px; viewbox-height: plot.height / 1px;
+                        fill: transparent; commands: ln; stroke-width: 1.9px;
+                        stroke: i == 0 ? Theme.normal : i == 1 ? Theme.alert : i == 2 ? Theme.warning : Theme.emergency;
+                    }
+                    // the playing position
+                    if ReplayState.head-y >= 0: Rectangle {
+                        x: parent.width - 8px; y: ReplayState.head-y * parent.height - 8px; width: 16px; height: 16px; border-radius: 8px;
+                        background: root.level-color(ReplayState.level); border-width: 2px; border-color: #ffffff;
+                    }
+                }
+                for r in ReplayState.tags: Text {   // "ALERT 50.40" just above its line, at the right (left of the position dot)
+                    x: plot.x + plot.width - 140px; width: 124px; horizontal-alignment: right; vertical-alignment: bottom;
+                    y: r.high ? max(plot.y + 1px, plot.y + r.pos * plot.height - 14px) : min(plot.y + plot.height - 13px, plot.y + r.pos * plot.height + 2px); height: 13px; text: r.text; font-size: 10px; font-weight: 600;
+                    color: r.level == 1 ? Theme.alert : r.level == 2 ? Theme.warning : Theme.emergency;
+                }
+                for t in ReplayState.yticks: Text {
+                    x: 6px; width: 46px; horizontal-alignment: right; vertical-alignment: center;
+                    y: 32px + t.pos * plot.height - 8px; height: 16px; text: t.text; color: #ffffff78; font-size: 11px;
+                }
+                for t in ReplayState.xticks: Text {
+                    x: 58px + t.pos * plot.width - 40px; width: 80px; horizontal-alignment: center;
+                    y: 32px + plot.height + 4px; text: t.text; color: #ffffff78; font-size: 11px;
+                }
+            }
+
+            // ---- progress / jump to a time ----
+            Rectangle {
+                x: 14px; y: parent.height - 52px; width: parent.width - 28px; height: 42px; border-radius: 12px;
+                background: #131821; border-width: 1px; border-color: #ffffff22;
+                Text { x: 14px; width: 80px; height: parent.height; text: ReplayState.start-text; color: #ffffff90; font-size: 12px; vertical-alignment: center; }
+                Text { x: parent.width - 94px; width: 80px; height: parent.height; text: ReplayState.end-text; color: #ffffff90; font-size: 12px;
+                       horizontal-alignment: right; vertical-alignment: center; }
+                track := Rectangle {
+                    x: 100px; y: 0; width: parent.width - 200px; height: parent.height;
+                    Rectangle { y: (parent.height - 6px) / 2; width: parent.width; height: 6px; border-radius: 3px; background: #ffffff22; }
+                    Rectangle { y: (parent.height - 6px) / 2; width: parent.width * ReplayState.progress; height: 6px; border-radius: 3px; background: Theme.accent; }
+                    Rectangle {
+                        x: parent.width * ReplayState.progress - 10px; y: (parent.height - 20px) / 2; width: 20px; height: 20px; border-radius: 10px;
+                        background: #e8eef7; border-width: 3px; border-color: Theme.accent;
+                    }
+                    TouchArea {
+                        pointer-event(e) => { if (e.kind == PointerEventKind.down) { ReplayState.seek(Math.max(0.0, Math.min(1.0, self.mouse-x / track.width))); } }
+                        moved => { ReplayState.seek(Math.max(0.0, Math.min(1.0, self.mouse-x / track.width))); }
+                    }
+                }
+            }
+        }
+    }
+}

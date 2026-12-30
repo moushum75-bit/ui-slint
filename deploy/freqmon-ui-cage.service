@@ -1,0 +1,30 @@
+# UI in GRAPHICS mode: a Wayland kiosk (cage) shows the same program full screen.
+# Based on the cage wiki unit; use your existing cage service if you already have one and only
+# change its program to /home/rbd/Motiur/freqmon-ui/ui-slint. Needs /etc/pam.d/cage.
+# Do not enable together with freqmon-ui-console.service.
+[Unit]
+Description=Frequency monitor UI (graphics mode, cage)
+After=systemd-user-sessions.service plymouth-quit-wait.service freqmon-backend.service getty@tty1.service
+Wants=dbus.socket systemd-logind.service
+After=dbus.socket systemd-logind.service
+Conflicts=getty@tty1.service
+
+[Service]
+Type=simple
+User=rbd
+Environment=FREQMON_FULLSCREEN=1
+Environment=SLINT_BACKEND=winit
+ExecStart=/usr/bin/cage -s -- /home/rbd/Motiur/freqmon-ui/ui-slint
+Restart=always
+RestartSec=2
+UtmpIdentifier=tty1
+UtmpMode=user
+TTYPath=/dev/tty1
+TTYReset=yes
+TTYVHangup=yes
+TTYVTDisallocate=yes
+StandardInput=tty-fail
+PAMName=cage
+
+[Install]
+WantedBy=graphical.target

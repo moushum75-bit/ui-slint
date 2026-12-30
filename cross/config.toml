@@ -1,0 +1,14 @@
+# Cross-build on the PC for the Pi (not used when you build on the Pi itself):
+#   cargo build --profile pi --features pi --target aarch64-unknown-linux-gnu --config cross/config.toml
+# The sysroot is a copy of the Pi's /usr and /lib made on the PC (see scripts/build-cross.sh).
+[target.aarch64-unknown-linux-gnu]
+linker = "clang"
+rustflags = ["-C", "link-arg=--target=aarch64-linux-gnu",
+             "-C", "link-arg=--sysroot=/home/jetex/pi-sysroot",
+             "-C", "link-arg=-fuse-ld=lld"]
+
+[env]
+PKG_CONFIG_SYSROOT_DIR_aarch64_unknown_linux_gnu = "/home/jetex/pi-sysroot"
+PKG_CONFIG_LIBDIR_aarch64_unknown_linux_gnu = "/home/jetex/pi-sysroot/usr/lib/aarch64-linux-gnu/pkgconfig:/home/jetex/pi-sysroot/usr/share/pkgconfig"
+CC_aarch64_unknown_linux_gnu = "clang"
+CFLAGS_aarch64_unknown_linux_gnu = "--target=aarch64-linux-gnu --sysroot=/home/jetex/pi-sysroot"

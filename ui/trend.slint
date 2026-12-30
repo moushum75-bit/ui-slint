@@ -1,0 +1,305 @@
+// Trend section (55 %): time-base selector + chart.
+// Chart geometry comes from Rust (src/trend.rs) in real pixels:
+// Slint keeps a path's aspect ratio, so the viewbox equals the plot size.
+import { Theme } from "theme.slint";
+import { RangeSlider } from "slider.slint";
+import { Glass } from "glass.slint";
+
+export struct Tick { pos: float, text: string }
+// a limit line's tag: level 1 alert, 2 warning, 3 emergency (sets its colour)
+export struct LimitTag { pos: float, text: string, level: int, high: bool }
+
+// Time-base selector: plain words with a thin sliding underline (no pill box),
+// so it fits in a slim 26 px header row and leaves the height to the chart.
+// The first word is "Custom": two sliders (start / end) open under the selector.
+//
+export component Segmented inherits Rectangle {
+    in property <[string]> items;
+    in property <int> selected;
+    callback picked(int);
+    property <length> item-w: 60px;
+    width: item-w * items.length;
+    height: 26px;
+    // the underline under the chosen word
+    Rectangle {
+        x: root.selected * root.item-w + 12px;
+        y: parent.height - 2px;
+        width: root.item-w - 24px; height: 2px;
+        border-radius: 1px;
+        background: Theme.accent;
+        animate x { duration: 200ms; easing: ease-out; }
+    }
+    for it[i] in root.items: Rectangle {
+        x: i * root.item-w; width: root.item-w; height: parent.height - 4px;
+        Text {
+            text: it;
+            color: root.selected == i ? #ffffff : #ffffffa0;
+            font-size: 13px; font-weight: root.selected == i ? 600 : 500;
+        }
+        TouchArea { clicked => { root.picked(i); } }
+    }
+}
+
+// Small round toggle with an icon: Yesterday / 3-day / Forecast.
+component CompareButton inherits Rectangle {
+    in property <image> icon;
+    in property <bool> on;
+    in property <color> hue;
+    callback clicked;
+    width: 30px; height: 26px;
+    border-radius: 13px;
+    background: ta.pressed ? #ffffff40 : root.on ? root.hue.with-alpha(0.30) : transparent;
+    border-width: 1px;
+    border-color: root.on ? root.hue : #ffffff30;
+    animate background, border-color { duration: 150ms; }
+    Image { source: root.icon; width: 18px; height: 18px; colorize: root.on ? root.hue : #ffffffb0; }
+    ta := TouchArea { clicked => { root.clicked(); } }
+}
+
+export component TrendCard inherits Glass {
+    in property <string> line;
+    in property <string> area;
+    in property <string> grid;          // thin grid lines
+    in property <string> grid-major;    // lines that carry a label
+    in property <string> alert-lines;
+    in property <string> warning-lines;
+    in property <string> emergency-lines;
+    in property <[Tick]> xticks;
+    in property <[Tick]> yticks;
+    in property <[LimitTag]> limit-tags; // "ALERT 50.40" next to each limit line
+    in property <color> tone;
+    // excursions past the limits, [alert, warning, emergency]: trace + fill
+    in property <[string]> zone-line;
+    in property <[string]> zone-fill;
+    // the trace is green where it is normal; the parts past a limit get that
+    // limit's colour (zone-line / zone-fill). Grey when there is no live data.
+    property <color> base: root.tone == Theme.offline ? Theme.offline : Theme.normal;
+    in property <string> window-text;
+    in property <int> window-choice;
+    callback window-selected(int);
+    // Custom chip: a floating panel with one slider (start and end thumb) inside the last 24 h
+    in property <float> custom-a;
+    in property <float> custom-b;
+    in property <string> custom-start-text;
+    in property <string> custom-end-text;
+    in property <string> custom-diff-text;
+    callback custom-moved(int, float);
+    callback custom-step(int, int);
+    in-out property <bool> slider-open: false;
+    callback pinch-started();                // two fingers on the graph: zoom the time axis
+    callback pinch(float, float);            // scale since the start, centre as a fraction of the width
+    property <int> active: 0;
+    // split view: each comparison is switched on/off on its own
+    in property <bool> show-yday;
+    in property <bool> show-avg3;
+    in property <bool> show-fc;
+    in property <string> ov-yday;     // yesterday line
+    in property <string> ov-avg3;     // 3-day average line
+    in property <string> ov-fc;       // forecast median line (dashed)
+    in property <string> ov-band;     // forecast band
+    in property <float> now-pos: -1;  // NOW line, 0..1 of the width (-1 = no split)
+    callback compare-selected(int);   // 1 yesterday, 2 3-day, 3 forecast
+    // comparison colours: kept away from the alarm colours (green, blue,
+    // amber, red) so a comparison line is never mistaken for an alarm
+    property <color> c-yday: #a78bfa;   // violet
+    property <color> c-avg3: #f472b6;   // pink
+    property <color> c-fc: #cbd5e1;     // light grey
+    property <bool> any-ov: show-yday || show-avg3 || show-fc;
+    property <color> label: #ffffffc8;  // axis numbers and times
+    out property <length> plot-w: plot.width;
+    out property <length> plot-h: plot.height;
+    tint: #d6e2ff;
+
+    Text { x: 16px; y: 6px; height: 24px; vertical-alignment: center;
+           text: "Frequency trend · last " + root.window-text; color: #ffffffe0; font-size: 13px; font-weight: 500; }
+    // legend for the comparison curves that are on, after the title
+    HorizontalLayout {
+        x: 240px; y: 6px; width: 320px; height: 24px; spacing: 16px;
+        alignment: start;
+        if root.show-yday: Text { text: "━ yesterday"; color: root.c-yday; font-size: 12px; font-weight: 500; vertical-alignment: center; }
+        if root.show-avg3: Text { text: "━ 3-day avg"; color: root.c-avg3; font-size: 12px; font-weight: 500; vertical-alignment: center; }
+        if root.show-fc: Text { text: "┅ forecast"; color: root.c-fc; font-size: 12px; font-weight: 500; vertical-alignment: center; }
+    }
+    // Yesterday / 3-day / Forecast toggles, left of the time selector
+    HorizontalLayout {
+        x: parent.width - 48px - 300px - 14px - 3 * 30px - 2 * 6px; y: 4px; height: 26px;
+        spacing: 6px;
+        CompareButton { icon: @image-url("icons/history.svg"); hue: root.c-yday; on: root.show-yday; clicked => { root.compare-selected(1); } }
+        CompareButton { icon: @image-url("icons/stacked_line_chart.svg"); hue: root.c-avg3; on: root.show-avg3; clicked => { root.compare-selected(2); } }
+        CompareButton { icon: @image-url("icons/online_prediction.svg"); hue: root.c-fc; on: root.show-fc; clicked => { root.compare-selected(3); } }
+    }
+    Rectangle {   // thin divider between the toggles and the time selector
+        x: parent.width - 48px - 300px - 8px; y: 8px; width: 1px; height: 18px; background: #ffffff30;
+    }
+    Segmented {
+        x: parent.width - self.width - 48px; y: 4px;
+        items: [root.window-choice == 0 && !root.slider-open ? root.custom-diff-text : "Custom", "10 m", "1 h", "6 h", "24 h"];
+        selected: root.window-choice;
+        picked(i) => {
+            if (i == 0) {
+                // Custom opens the floating slider; tapping it again closes it (the window is already set)
+                if (root.slider-open) { root.slider-open = false; }
+                else { root.slider-open = true; root.window-selected(0); }
+            } else {
+                // 10 m / 1 h / 6 h / 24 h win over the slider: Rust moves start and end to match
+                root.slider-open = false;
+                root.window-selected(i);
+            }
+        }
+    }
+
+    plot := Rectangle {
+        x: 52px; y: 36px;
+        width: parent.width - 52px - 52px;
+        height: parent.height - 36px - 22px;
+        // near-black plot background: the trace and the limits stand out
+        Rectangle {
+            x: -3px; y: -3px; width: parent.width + 6px; height: parent.height + 6px;
+            border-radius: 6px;
+            background: #030509f0;
+            border-width: 1px; border-color: #ffffff14;
+        }
+        // square grid: thin lines, a little brighter where a label sits
+        Path { width: 100%; height: 100%; viewbox-width: plot.width / 1px; viewbox-height: plot.height / 1px;
+               fill: transparent; commands: root.grid; stroke: #ffffff10; stroke-width: 1px; }
+        Path { width: 100%; height: 100%; viewbox-width: plot.width / 1px; viewbox-height: plot.height / 1px;
+               fill: transparent; commands: root.grid-major; stroke: #ffffff22; stroke-width: 1px; }
+        // 50 Hz centre line (the scale is symmetric, so it is always in the middle)
+        Rectangle { y: plot.height / 2 - 0.5px; height: 1px; background: #ffffff40; }
+        // right half (future) slightly lighter, so it reads as "not live"
+        if root.now-pos >= 0: Rectangle {
+            x: root.now-pos * plot.width; width: plot.width - self.x;
+            background: #ffffff08;
+        }
+        // limit lines: fine dots, faint - only a hint. Each level has the
+        // same colour as the alarm lamp: alert blue, warning amber, emergency red
+        Path { width: 100%; height: 100%; viewbox-width: plot.width / 1px; viewbox-height: plot.height / 1px;
+               fill: transparent; commands: root.alert-lines;
+               stroke: Theme.alert.with-alpha(0.45); stroke-width: 2px; }
+        Path { width: 100%; height: 100%; viewbox-width: plot.width / 1px; viewbox-height: plot.height / 1px;
+               fill: transparent; commands: root.warning-lines;
+               stroke: Theme.warning.with-alpha(0.45); stroke-width: 2px; }
+        Path { width: 100%; height: 100%; viewbox-width: plot.width / 1px; viewbox-height: plot.height / 1px;
+               fill: transparent; commands: root.emergency-lines;
+               stroke: Theme.emergency.with-alpha(0.45); stroke-width: 2px; }
+        for t in root.limit-tags: Text {
+            x: plot.width - 168px; width: 160px; horizontal-alignment: right;
+            y: t.high ? max(1px, t.pos * plot.height - 16px) : min(plot.height - 14px, t.pos * plot.height + 2px); height: 14px;
+            text: t.text; color: Theme.level-color(t.level).with-alpha(0.8);
+            font-size: 10px; font-weight: 600; letter-spacing: 1px;
+        }
+        // soft gradient under the live line; weaker when comparisons are on,
+        // so their lines stay easy to see
+        Path { width: 100%; height: 100%; viewbox-width: plot.width / 1px; viewbox-height: plot.height / 1px;
+               commands: root.area;
+               fill: @linear-gradient(180deg, root.base.with-alpha(root.any-ov ? 0.16 : 0.32) 0%, root.base.with-alpha(0.0) 100%); }
+        // the parts past a limit: the same fill, in that level's colour
+        // (alert blue, warning amber, emergency red), cut vertically where
+        // the trace crosses the limit
+        for z[k] in root.zone-fill: Path {
+            width: 100%; height: 100%; viewbox-width: plot.width / 1px; viewbox-height: plot.height / 1px;
+            commands: z;
+            fill: @linear-gradient(180deg, Theme.level-color(k + 1).with-alpha(root.any-ov ? 0.20 : 0.40) 0%,
+                                           Theme.level-color(k + 1).with-alpha(0.04) 100%);
+        }
+        // comparisons: lines only, no fill; the forecast band is very faint
+        Path { width: 100%; height: 100%; viewbox-width: plot.width / 1px; viewbox-height: plot.height / 1px;
+               commands: root.ov-band; fill: root.c-fc.with-alpha(0.08); }
+        Path { width: 100%; height: 100%; viewbox-width: plot.width / 1px; viewbox-height: plot.height / 1px;
+               fill: transparent; commands: root.ov-fc; stroke: root.c-fc.with-alpha(0.9); stroke-width: 2px; }
+        Path { width: 100%; height: 100%; viewbox-width: plot.width / 1px; viewbox-height: plot.height / 1px;
+               fill: transparent; commands: root.ov-avg3; stroke: root.c-avg3.with-alpha(0.95); stroke-width: 1.8px; }
+        Path { width: 100%; height: 100%; viewbox-width: plot.width / 1px; viewbox-height: plot.height / 1px;
+               fill: transparent; commands: root.ov-yday; stroke: root.c-yday.with-alpha(0.95); stroke-width: 1.8px; }
+        Path { width: 100%; height: 100%; viewbox-width: plot.width / 1px; viewbox-height: plot.height / 1px;
+               fill: transparent; commands: root.line; stroke: root.base; stroke-width: 2px; }
+        for z[k] in root.zone-line: Path {
+            width: 100%; height: 100%; viewbox-width: plot.width / 1px; viewbox-height: plot.height / 1px;
+            fill: transparent; commands: z; stroke: Theme.level-color(k + 1); stroke-width: 2px;
+        }
+        // NOW marker in the centre
+        if root.now-pos >= 0: Rectangle {
+            x: root.now-pos * plot.width - 0.75px; width: 1.5px; background: #ffffffa0;
+        }
+        if root.now-pos >= 0: Rectangle {
+            x: root.now-pos * plot.width - self.width / 2; y: 4px; width: 40px; height: 16px;
+            border-radius: 8px; background: #ffffffd0;
+            Text { text: "NOW"; color: #101828; font-size: 10px; font-weight: 600; }
+        }
+    }
+    // frequency labels on both sides, so the chart looks symmetrical
+    for t in root.yticks: Text {
+        x: plot.x - self.width - 6px; width: 44px; horizontal-alignment: right;
+        y: plot.y + t.pos * plot.height - 8px; height: 16px;
+        vertical-alignment: center;
+        text: t.text; color: root.label; font-size: 12px;
+    }
+    for t in root.yticks: Text {
+        x: plot.x + plot.width + 6px; y: plot.y + t.pos * plot.height - 8px; height: 16px;
+        vertical-alignment: center;
+        text: t.text; color: root.label; font-size: 12px;
+    }
+    for t in root.xticks: Text {
+        x: plot.x + t.pos * plot.width - 30px; width: 60px;
+        y: plot.y + plot.height + 4px;
+        horizontal-alignment: center;
+        text: t.text; color: root.label; font-size: 12px;
+    }
+
+    ScaleRotateGestureHandler {
+        x: plot.x; y: plot.y; width: plot.width; height: plot.height;
+        started => { root.pinch-started(); }
+        updated => { root.pinch(self.scale, self.center.x / self.width); }
+    }
+
+    // ---- Custom: floating slider like v16 (opens under the selector) ----
+    // tap anywhere else on the card, the Custom chip, or the tick to close it
+    if root.slider-open: TouchArea { clicked => { root.slider-open = false; } }
+    if root.slider-open: cpanel := Rectangle {
+        x: parent.width - self.width - 40px; y: 34px;
+        width: min(700px, parent.width - 80px); height: 132px;
+        border-radius: 12px; background: #0b111cf4;
+        border-width: 1px; border-color: Theme.accent.with-alpha(0.5);
+        drop-shadow-blur: 24px; drop-shadow-color: #000000b0;
+        TouchArea { }   // taps on the panel itself must not close it
+
+        // start / end values (tap one to choose which thumb the - and + buttons move) and the window length
+        for cap[i] in ["START", "END", "WINDOW"]: Rectangle {
+            x: 14px + i * 200px; y: 6px; width: 190px; height: 50px;
+            Text { y: 4px; text: cap; color: #ffffff80; font-size: 11px; letter-spacing: 1px; }
+            Text { y: 18px; font-size: 22px; font-weight: 600;
+                   text: i == 0 ? root.custom-start-text : i == 1 ? root.custom-end-text : root.custom-diff-text;
+                   color: i == 2 ? Theme.accent : (root.active == i ? #ffffff : #ffffffb0); }
+            if i < 2 && root.active == i: Rectangle { y: 46px; width: 60px; height: 3px; border-radius: 2px; background: Theme.accent; }
+            if i < 2: TouchArea { clicked => { root.active = i; } }
+        }
+
+        RangeSlider {
+            x: 16px; y: 62px; width: parent.width - 16px - 150px; knob: 28px;
+            a: root.custom-a; b: root.custom-b; active <=> root.active;
+            moved(which, u) => { root.custom-moved(which, u); }
+        }
+        // scale marks: the left end is 24 h ago, the right end is now
+        for m in [{pos: 0, text: "24h"}, {pos: 0.2063, text: "12h"}, {pos: 0.37, text: "6h"}, {pos: 0.5, text: "3h"},
+                  {pos: 0.6533, text: "1h"}, {pos: 0.8092, text: "10m"}, {pos: 0.9114, text: "1m"}, {pos: 1, text: "now"}]: Rectangle {
+            x: 16px + 14px + m.pos * (parent.width - 16px - 150px - 28px) - 20px; y: 100px; width: 40px; height: 26px;
+            Rectangle { x: 19px; y: 0; width: 2px; height: 6px; background: #ffffff50; }
+            Text { y: 9px; width: 40px; horizontal-alignment: center; text: m.text; color: #ffffffa0; font-size: 11px; }
+        }
+
+        // - + and the round tick
+        for b[i] in ["−", "+", "✓"]: Rectangle {
+            x: parent.width - 138px + i * 44px; y: 64px; width: 36px; height: 36px; border-radius: 18px;
+            background: ba.pressed ? Theme.accent.with-alpha(0.4) : #ffffff18;
+            border-width: i == 2 ? 1px : 0px; border-color: Theme.accent;
+            Text { text: b; color: #ffffffd8; font-size: i == 2 ? 17px : 24px; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; }
+            ba := TouchArea {
+                clicked => {
+                    if (i == 0) { root.custom-step(root.active, -1); }
+                    if (i == 1) { root.custom-step(root.active, 1); }
+                    if (i == 2) { root.slider-open = false; }
+                }
+            }
+        }
+    }
+}

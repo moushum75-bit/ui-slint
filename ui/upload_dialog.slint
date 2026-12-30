@@ -1,0 +1,86 @@
+// Cloud upload popup: pick a date, send it to the backend, show the result.
+// Rust (src/upload_ui.rs) fills UploadState; this file only draws it.
+//   phase 0 closed | 1 pick the date | 2 uploading | 3 result
+import { Theme } from "theme.slint";
+import { CalDay, DlgButton, ToolCard, PickField, CalendarModal } from "dialog_parts.slint";
+
+export global UploadState {
+    in-out property <int> phase;
+    in-out property <bool> calendar-open;
+    in property <string> date-text;
+    in property <string> cal-title;
+    in property <bool> can-next: true;
+    in property <[CalDay]> days;           // 42 cells, Monday first; day 0 = empty
+    in property <string> busy-text;
+    in property <string> result-text;
+    in property <string> result-status;    // success | info | error
+    callback month-step(int);
+    callback day-picked(int);
+    callback start();                      // "Cloud upload" pressed
+}
+
+export component UploadDialog inherits Rectangle {
+    property <color> status-color: UploadState.result-status == "success" ? Theme.normal
+        : UploadState.result-status == "info" ? Theme.alert : Theme.emergency;
+    property <string> title: UploadState.phase == 1 ? "Select cloud upload date"
+        : UploadState.phase == 2 ? "Cloud upload"
+        : UploadState.result-status == "success" ? "Upload Success"
+        : UploadState.result-status == "info" ? "Info" : "Upload Failed";
+
+    if UploadState.phase > 0: ToolCard {
+        title: root.title; title-font: 24px; card-w: 640px;
+        card-h: UploadState.phase == 1 ? 340px : UploadState.phase == 2 ? 260px : 320px;
+        closable: true;
+        close => { UploadState.calendar-open = false; UploadState.phase = 0; }
+
+        // ---- phase 1: the date and two buttons ----
+        if UploadState.phase == 1: Rectangle {
+            PickField {
+                x: (parent.width - 380px) / 2; y: 50px; width: 380px; height: 68px; font: 30px;
+                text: UploadState.date-text;
+                clicked => { UploadState.calendar-open = !UploadState.calendar-open; }
+            }
+            Text { y: 126px; width: parent.width; height: 24px; text: "Tap the date to choose another day"; color: #ffffff80; font-size: 15px;
+                   horizontal-alignment: center; vertical-alignment: center; }
+            DlgButton {
+                x: 24px; y: parent.height - 84px; width: (parent.width - 60px) / 2; height: 64px; font: 22px; text: "Cancel";
+                clicked => { UploadState.calendar-open = false; UploadState.phase = 0; }
+            }
+            DlgButton {
+                x: 36px + (parent.width - 60px) / 2; y: parent.height - 84px; width: (parent.width - 60px) / 2; height: 64px; font: 22px;
+                text: "Cloud upload"; primary: true;
+                clicked => { UploadState.calendar-open = false; UploadState.start(); }
+            }
+        }
+
+        // ---- phase 2: uploading ----
+        if UploadState.phase == 2: Rectangle {
+            Text { y: 60px; width: parent.width; height: 40px; text: UploadState.busy-text; color: #ffffff;
+                   font-size: 24px; horizontal-alignment: center; vertical-alignment: center; }
+            Rectangle {
+                x: 40px; y: 130px; width: parent.width - 80px; height: 6px; border-radius: 3px; background: #ffffff1c; clip: true;
+                Rectangle {
+                    width: parent.width * 0.3; height: parent.height; border-radius: 3px; background: Theme.accent;
+                    x: (Math.mod(animation-tick() / 1s, 1.2) / 1.2) * (parent.width * 1.3) - parent.width * 0.3;
+                }
+            }
+        }
+
+        // ---- phase 3: result ----
+        if UploadState.phase == 3: Rectangle {
+            Rectangle { x: 28px; y: 26px; width: 7px; height: 120px; border-radius: 3px; background: root.status-color; }
+            Text { x: 52px; y: 20px; width: parent.width - 80px; height: 130px; text: UploadState.result-text;
+                   color: #ffffff; font-size: 21px; wrap: word-wrap; vertical-alignment: center; }
+            DlgButton { x: 24px; y: parent.height - 84px; width: parent.width - 48px; height: 64px; font: 22px; text: "OK"; primary: true;
+                        clicked => { UploadState.phase = 0; } }
+        }
+    }
+
+    // the big calendar
+    if UploadState.phase == 1 && UploadState.calendar-open: CalendarModal {
+        title: UploadState.cal-title; can-next: UploadState.can-next; days: UploadState.days;
+        month-step(s) => { UploadState.month-step(s); }
+        day-picked(d) => { UploadState.day-picked(d); }
+        close => { UploadState.calendar-open = false; }
+    }
+}

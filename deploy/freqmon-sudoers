@@ -1,0 +1,4 @@
+# What the UI may do as root, nothing else. Install:
+#   sudo visudo -cf deploy/freqmon-sudoers && sudo cp deploy/freqmon-sudoers /etc/sudoers.d/freqmon && sudo chmod 440 /etc/sudoers.d/freqmon
+# Date & time -> timedatectl, Shutdown -> poweroff / reboot, Telegram /restart -> restart the backend.
+rbd ALL=(root) NOPASSWD: /usr/bin/timedatectl set-ntp *, /usr/bin/timedatectl set-timezone *, /usr/bin/timedatectl set-time *, /usr/bin/systemctl reboot, /usr/bin/systemctl poweroff, /usr/bin/systemctl restart freqmon-backend

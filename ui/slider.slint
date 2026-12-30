@@ -1,0 +1,70 @@
+// Touch slider: tap or drag anywhere on the track. Rust decides what the value means.
+import { Theme } from "theme.slint";
+
+export component FSlider inherits Rectangle {
+    in property <float> value;
+    in property <float> min: 0;
+    in property <float> max: 1;
+    in property <length> knob: 26px;
+    in property <color> accent: Theme.accent;
+    callback changed(float);
+    height: root.knob;
+    property <length> track-w: root.width - root.knob;
+    property <float> frac: root.max > root.min
+        ? Math.max(0.0, Math.min(1.0, (root.value - root.min) / (root.max - root.min))) : 0.0;
+    function set-from(x: length) {
+        root.changed(root.min + Math.max(0.0, Math.min(1.0, (x - root.knob / 2) / root.track-w)) * (root.max - root.min));
+    }
+
+    // v16 look: 4 px track, accent fill, light thumb with a 3 px accent ring
+    Rectangle { x: root.knob / 2; y: (parent.height - 4px) / 2; width: root.track-w; height: 4px; border-radius: 2px; background: #ffffff26; }
+    Rectangle { x: root.knob / 2; y: (parent.height - 4px) / 2; width: root.track-w * root.frac; height: 4px; border-radius: 2px; background: root.accent; }
+    Rectangle {
+        x: root.frac * root.track-w; y: (parent.height - root.knob) / 2; width: root.knob; height: root.knob;
+        border-radius: root.knob / 2; background: #e8eef7; border-width: 3px; border-color: root.accent;
+    }
+    TouchArea {
+        pointer-event(e) => {
+            if (e.kind == PointerEventKind.down && e.button == PointerEventButton.left) { root.set-from(self.mouse-x); }
+        }
+        moved => { root.set-from(self.mouse-x); }
+    }
+}
+
+
+// One track with two thumbs: a = start (left), b = end (right), 0..1 each.
+// A touch grabs the nearer thumb (that one stays "active", the - / + buttons move it).
+export component RangeSlider inherits Rectangle {
+    in property <float> a;
+    in property <float> b;
+    in-out property <int> active;
+    in property <length> knob: 28px;
+    in property <color> accent: Theme.accent;
+    callback moved(int, float);
+    height: root.knob + 4px;
+    property <length> track-w: root.width - root.knob;
+    property <length> xa: root.knob / 2 + root.a * root.track-w;
+    property <length> xb: root.knob / 2 + root.b * root.track-w;
+    function pos(x: length) -> float { return Math.max(0.0, Math.min(1.0, (x - root.knob / 2) / root.track-w)); }
+    function nearest(x: length) -> int {
+        return x < root.xa ? 0 : x > root.xb ? 1 : (Math.abs(x - root.xa) <= Math.abs(x - root.xb) ? 0 : 1);
+    }
+
+    Rectangle { x: root.knob / 2; y: (parent.height - 4px) / 2; width: root.track-w; height: 4px; border-radius: 2px; background: #ffffff26; }
+    Rectangle { x: root.xa; y: (parent.height - 4px) / 2; width: max(root.xb - root.xa, 0px); height: 4px; border-radius: 2px; background: root.accent; }
+    for i in 2: Rectangle {   // the thumbs: the active one has a white ring
+        x: (i == 0 ? root.xa : root.xb) - root.knob / 2; y: (parent.height - root.knob) / 2; width: root.knob; height: root.knob;
+        border-radius: root.knob / 2; background: #e8eef7; border-width: 3px;
+        border-color: root.active == i ? #ffffff : root.accent;
+        drop-shadow-blur: root.active == i ? 8px : 0px; drop-shadow-color: root.accent;
+    }
+    TouchArea {
+        pointer-event(e) => {
+            if (e.kind == PointerEventKind.down && e.button == PointerEventButton.left) {
+                root.active = root.nearest(self.mouse-x);
+                root.moved(root.active, root.pos(self.mouse-x));
+            }
+        }
+        moved => { root.moved(root.active, root.pos(self.mouse-x)); }
+    }
+}

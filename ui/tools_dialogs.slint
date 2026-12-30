@@ -1,0 +1,414 @@
+// About, Shutdown, Pi Health, Volume, Wi-Fi, Date & time, Gallery. All in the style of the other popups.
+import { Theme } from "theme.slint";
+import { DlgButton, ToolCard, PickField, CalendarPopup, CalendarModal, NumberList, Osk } from "dialog_parts.slint";
+import { FSlider } from "slider.slint";
+import { KV, WifiNet, GalItem, AboutState, PowerState, HealthState, VolumeState, WifiState, ClockState, GalState } from "tools_state.slint";
+
+// ------------------------------------------------------------------ About ----
+export component AboutDialog inherits Rectangle {
+    if AboutState.open: ToolCard {
+        title: "About"; card-w: 560px; card-h: 330px;
+        close => { AboutState.open = false; }
+        Rectangle {
+            Text { y: 36px; width: parent.width; height: 48px; text: "Frequency Analyzer 3.0"; color: #ffffff; font-size: 31px; font-weight: 700;
+                   horizontal-alignment: center; vertical-alignment: center; }
+            Rectangle { x: (parent.width - 70px) / 2; y: 94px; width: 70px; height: 3px; border-radius: 2px; background: Theme.accent; }
+            Text { y: 116px; width: parent.width; height: 34px; text: "Developed by LDC LAB"; color: #ffffffe0; font-size: 21px;
+                   horizontal-alignment: center; vertical-alignment: center; }
+            Text { y: 152px; width: parent.width; height: 34px; text: "Supervised by TES"; color: #ffffffb0; font-size: 21px;
+                   horizontal-alignment: center; vertical-alignment: center; }
+            DlgButton { x: 24px; y: parent.height - 66px; width: parent.width - 48px; height: 50px; font: 19px; text: "OK"; primary: true;
+                        clicked => { AboutState.open = false; } }
+        }
+    }
+}
+
+// ----------------------------------------------------------------- Shutdown ----
+export component PowerDialog inherits Rectangle {
+    if PowerState.phase > 0: ToolCard {
+        title: "Shutdown"; card-w: 520px; card-h: 330px;
+        close => { PowerState.phase = 0; }
+        Rectangle {
+            if PowerState.phase == 1: Rectangle {
+                Text { x: 24px; y: 10px; width: parent.width - 48px; height: 40px; wrap: word-wrap; color: #ffffffd0; font-size: 17px;
+                       text: "Shut the Raspberry Pi down, or restart it?"; vertical-alignment: center; }
+                DlgButton { x: 24px; y: 62px; width: parent.width - 48px; height: 56px; font: 20px; text: "Shut down"; clicked => { PowerState.shutdown(); } }
+                DlgButton { x: 24px; y: 128px; width: parent.width - 48px; height: 56px; font: 20px; text: "Reboot"; clicked => { PowerState.reboot(); } }
+                DlgButton { x: 24px; y: 194px; width: parent.width - 48px; height: 56px; font: 20px; text: "Cancel"; clicked => { PowerState.phase = 0; } }
+            }
+            if PowerState.phase == 2: Text {
+                width: parent.width; height: parent.height; text: PowerState.msg; color: #ffffff; font-size: 21px;
+                wrap: word-wrap; horizontal-alignment: center; vertical-alignment: center;
+            }
+        }
+    }
+}
+
+// --------------------------------------------------------------- Pi Health ----
+export component HealthDialog inherits Rectangle {
+    if HealthState.open: ToolCard {
+        title: "Pi Health"; card-w: 800px; card-h: 470px;
+        close => { HealthState.open = false; HealthState.closed(); }
+        Rectangle {
+            property <length> colw: (self.width - 60px) / 2;
+            for r[i] in HealthState.left: Rectangle {
+                x: 20px; y: 10px + i * 31px; width: parent.colw; height: 31px;
+                Text { x: 0; width: 112px; height: parent.height; text: r.key; color: #ffffff90; font-size: 14px; vertical-alignment: center; }
+                Text { x: 114px; width: parent.width - 114px; height: parent.height; text: r.value; color: #ffffff; font-size: 16px;
+                       font-weight: 500; vertical-alignment: center; overflow: elide; }
+            }
+            for r[i] in HealthState.right: Rectangle {
+                x: 40px + parent.colw; y: 10px + i * 31px; width: parent.colw; height: 31px;
+                Text { x: 0; width: 112px; height: parent.height; text: r.key; color: #ffffff90; font-size: 14px; vertical-alignment: center; }
+                Text { x: 114px; width: parent.width - 114px; height: parent.height; text: r.value; color: #ffffff; font-size: 16px;
+                       font-weight: 500; vertical-alignment: center; overflow: elide; }
+            }
+            Rectangle { x: 20px; y: 236px; width: parent.width - 40px; height: 1px; background: #ffffff1c; }
+            for r[i] in HealthState.system: Rectangle {
+                x: 20px; y: 246px + i * 30px; width: parent.width - 40px; height: 30px;
+                Text { x: 0; width: 112px; height: parent.height; text: r.key; color: #ffffff90; font-size: 14px; vertical-alignment: center; }
+                Text { x: 114px; width: parent.width - 114px; height: parent.height; text: r.value; color: #ffffffd8; font-size: 15px;
+                       vertical-alignment: center; overflow: elide; }
+            }
+        }
+    }
+}
+
+// ------------------------------------------------------------------ Volume ----
+export component VolumeDialog inherits Rectangle {
+    if VolumeState.open: ToolCard {
+        title: "Volume"; card-w: 600px; card-h: 320px;
+        close => { VolumeState.open = false; }
+        Rectangle {
+            Text { y: 10px; width: parent.width; height: 60px; text: Math.round(VolumeState.value * 100) + " %"; color: #ffffff; font-size: 44px;
+                   font-weight: 600; horizontal-alignment: center; vertical-alignment: center; }
+            for b[i] in ["−", "+"]: Rectangle {
+                x: i == 0 ? 24px : parent.width - 24px - 56px; y: 88px; width: 56px; height: 56px; border-radius: 28px;
+                background: ba.pressed ? Theme.accent.with-alpha(0.4) : #ffffff18; border-width: 1px; border-color: #ffffff30;
+                Text { text: b; color: #ffffff; font-size: 30px; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; }
+                ba := TouchArea { clicked => { VolumeState.step(i == 0 ? -1 : 1); } }
+            }
+            FSlider {
+                x: 96px; y: 96px; width: parent.width - 192px; knob: 40px; min: 0.0; max: 1.0; value: VolumeState.value;
+                changed(v) => { VolumeState.changed(v); }
+            }
+            Text { x: 96px; y: 148px; width: 100px; text: "0"; color: #ffffff80; font-size: 14px; }
+            Text { x: parent.width - 196px; y: 148px; width: 100px; text: "100"; color: #ffffff80; font-size: 14px; horizontal-alignment: right; }
+            Text { x: 24px; y: 172px; width: parent.width - 48px; height: 40px; text: VolumeState.note; color: Theme.warning; font-size: 14px;
+                   wrap: word-wrap; horizontal-alignment: center; }
+            DlgButton { x: 24px; y: parent.height - 68px; width: parent.width - 48px; height: 52px; font: 19px; text: "OK"; primary: true;
+                        clicked => { VolumeState.open = false; } }
+        }
+    }
+}
+
+// ------------------------------------------------------------------ Wi-Fi ----
+export component WifiDialog inherits Rectangle {
+    if WifiState.phase > 0: ToolCard {
+        title: "Wi-Fi"; card-w: 680px; card-h: 470px; closable: true;
+        close => { WifiState.phase = 0; }
+
+        // list of networks
+        if WifiState.phase == 1: Rectangle {
+            Text { x: 20px; y: 4px; width: parent.width - 470px; height: 40px; text: WifiState.status; color: #ffffffd0; font-size: 14px;
+                   vertical-alignment: center; overflow: elide; }
+            DlgButton { x: parent.width - 446px; y: 4px; width: 140px; height: 38px; text: WifiState.wifi-enabled ? "Add network" : "Wi-Fi is off"; enabled: WifiState.wifi-enabled; clicked => { WifiState.add-network(); } }
+            DlgButton { x: parent.width - 296px; y: 4px; width: 140px; height: 38px; text: "Scan again"; enabled: WifiState.wifi-enabled; clicked => { WifiState.scan(); } }
+            DlgButton { x: parent.width - 146px; y: 4px; width: 130px; height: 38px; text: WifiState.wifi-enabled ? "Wi-Fi ON" : "Wi-Fi OFF"; primary: WifiState.wifi-enabled; clicked => { WifiState.toggle-wifi(); } }
+            Flickable {
+                x: 12px; y: 50px; width: parent.width - 24px; height: parent.height - 62px;
+                content-height: max(WifiState.nets.length * 48px, self.height);
+                for n[i] in WifiState.nets: Rectangle {
+                    y: i * 48px; height: 44px; border-radius: 8px;
+                    background: ta.pressed ? #2c3547 : (n.active ? #1f3a2a : #232b3a);
+                    border-width: 1px; border-color: n.active ? #4c8f1c : #ffffff1c;
+                    Text { x: 14px; width: parent.width - 330px; height: parent.height; text: n.ssid; color: #ffffff; font-size: 16px;
+                           vertical-alignment: center; overflow: elide; }
+                    Text { x: parent.width - 320px; width: 100px; height: parent.height;
+                           text: n.active ? "connected" : n.saved ? "saved" : n.secure ? "secured" : "open";
+                           color: n.active ? #7bd88f : #ffffff80; font-size: 12px; vertical-alignment: center; horizontal-alignment: right; }
+                    for b in 4: Rectangle {   // signal bars
+                        x: parent.width - 200px + b * 9px; y: 31px - b * 4px - 6px; width: 6px; height: 6px + b * 4px; border-radius: 1px;
+                        background: n.signal >= (b + 1) * 22 ? #ffffff : #ffffff30;
+                    }
+                    ta := TouchArea { clicked => { WifiState.pick(i); } }
+                    if n.saved: Rectangle {   // forget this network
+                        x: parent.width - 148px; y: 6px; width: 136px; height: 32px; border-radius: 6px;
+                        background: fa.pressed ? #4a2a2a : #2a1f24; border-width: 1px; border-color: #f8717180;
+                        Text { text: "Forget"; color: #f87171; font-size: 14px; horizontal-alignment: center; vertical-alignment: center; }
+                        fa := TouchArea { clicked => { WifiState.forget(i); } }
+                    }
+                }
+                if WifiState.nets.length == 0: Text { y: 60px; width: parent.width; text: WifiState.wifi-enabled ? "No networks found. Press Scan again." : "Wi-Fi is turned off. Switch it on to scan for networks."; color: #ffffff80;
+                    font-size: 15px; horizontal-alignment: center; }
+            }
+        }
+
+        // password (also for a new or hidden network)
+        if WifiState.phase == 2: Rectangle {
+            FocusScope {
+                init => { self.focus(); }
+                key-pressed(e) => {
+                    if (e.text == Key.Backspace) { WifiState.backspace(); }
+                    else if (e.text == Key.Return) { if (WifiState.phase == 5) { WifiState.next(); } else { WifiState.connect(); } }
+                    else if (e.text == Key.Escape) { WifiState.back(); }
+                    else { WifiState.key(e.text); }
+                    accept
+                }
+            }
+            Text { x: 20px; y: 4px; width: parent.width - 40px; height: 26px; text: "Password for " + WifiState.ssid; color: #ffffffd0;
+                   font-size: 15px; vertical-alignment: center; overflow: elide; }
+            Text { x: 20px; y: 28px; width: parent.width - 40px; height: 20px; text: WifiState.pw-error; color: Theme.warning; font-size: 13px; }
+            Rectangle {
+                x: 16px; y: 48px; width: parent.width - 32px - 110px; height: 44px; border-radius: 8px;
+                background: #0b0f16; border-width: 1px; border-color: #ffffff38;
+                if WifiState.show-pw: Text { x: 14px; width: parent.width - 28px; text: WifiState.pw-text; color: #ffffff; font-size: 20px;
+                                              vertical-alignment: center; overflow: elide; }
+                if !WifiState.show-pw: Rectangle {
+                    for n in min(WifiState.pw-count, 22): Rectangle {
+                        x: 16px + n * 20px; y: (parent.height - 12px) / 2; width: 12px; height: 12px; border-radius: 6px; background: #ffffff;
+                    }
+                }
+            }
+            Rectangle {
+                x: parent.width - 16px - 100px; y: 48px; width: 100px; height: 44px; border-radius: 8px;
+                background: WifiState.show-pw ? #2f3b52 : #232b3a; border-width: 1px; border-color: #ffffff30;
+                Text { text: WifiState.show-pw ? "Hide" : "Show"; color: #ffffff; font-size: 15px; horizontal-alignment: center; vertical-alignment: center; }
+                TouchArea { clicked => { WifiState.show-pw = !WifiState.show-pw; } }
+            }
+            Osk { x: 16px; y: 102px; width: parent.width - 32px; key(k) => { WifiState.key(k); } backspace() => { WifiState.backspace(); } }
+            DlgButton { x: 16px; y: parent.height - 56px; width: (parent.width - 44px) / 2; height: 44px; text: "Back"; clicked => { WifiState.back(); } }
+            DlgButton { x: 28px + (parent.width - 44px) / 2; y: parent.height - 56px; width: (parent.width - 44px) / 2; height: 44px; text: "Connect"; primary: true;
+                        clicked => { WifiState.connect(); } }
+        }
+
+        // busy
+        if WifiState.phase == 3: Text {
+            width: parent.width; height: parent.height; text: WifiState.busy-text; color: #ffffff; font-size: 18px;
+            horizontal-alignment: center; vertical-alignment: center;
+        }
+
+        // message
+        if WifiState.phase == 4: Rectangle {
+            Rectangle { x: 24px; y: 40px; width: 6px; height: 90px; border-radius: 3px; background: WifiState.msg-ok ? Theme.normal : Theme.emergency; }
+            Text { x: 44px; y: 30px; width: parent.width - 68px; height: 28px; text: WifiState.msg-title; color: #ffffff; font-size: 19px; font-weight: 600; }
+            Text { x: 44px; y: 62px; width: parent.width - 68px; height: 80px; text: WifiState.msg-text; color: #ffffffd0; font-size: 15px; wrap: word-wrap; }
+            DlgButton { x: 24px; y: parent.height - 62px; width: parent.width - 48px; text: "OK"; primary: true; clicked => { WifiState.back(); } }
+        }
+
+        // name of a new / hidden network
+        if WifiState.phase == 5: Rectangle {
+            FocusScope {
+                init => { self.focus(); }
+                key-pressed(e) => {
+                    if (e.text == Key.Backspace) { WifiState.backspace(); }
+                    else if (e.text == Key.Return) { if (WifiState.phase == 5) { WifiState.next(); } else { WifiState.connect(); } }
+                    else if (e.text == Key.Escape) { WifiState.back(); }
+                    else { WifiState.key(e.text); }
+                    accept
+                }
+            }
+            Text { x: 20px; y: 4px; width: parent.width - 40px; height: 26px; text: "Name of the network (SSID)"; color: #ffffffd0; font-size: 15px; vertical-alignment: center; }
+            Rectangle {
+                x: 16px; y: 48px; width: parent.width - 32px; height: 44px; border-radius: 8px;
+                background: #0b0f16; border-width: 1px; border-color: #ffffff38;
+                Text { x: 14px; width: parent.width - 28px; text: WifiState.ssid-text; color: #ffffff; font-size: 20px; vertical-alignment: center; overflow: elide; }
+            }
+            Osk { x: 16px; y: 102px; width: parent.width - 32px; key(k) => { WifiState.key(k); } backspace() => { WifiState.backspace(); } }
+            DlgButton { x: 16px; y: parent.height - 56px; width: (parent.width - 44px) / 2; height: 44px; text: "Back"; clicked => { WifiState.back(); } }
+            DlgButton { x: 28px + (parent.width - 44px) / 2; y: parent.height - 56px; width: (parent.width - 44px) / 2; height: 44px; text: "Next"; primary: true;
+                        clicked => { WifiState.next(); } }
+        }
+
+        // forget?
+        if WifiState.phase == 6: Rectangle {
+            Text { x: 24px; y: 30px; width: parent.width - 48px; height: 60px; text: "Forget " + WifiState.ssid + "?"; color: #ffffff; font-size: 20px;
+                   font-weight: 600; wrap: word-wrap; horizontal-alignment: center; vertical-alignment: center; }
+            Text { x: 24px; y: 96px; width: parent.width - 48px; height: 50px; text: "The saved password is deleted. You enter it again to reconnect."; color: #ffffffa0;
+                   font-size: 14px; wrap: word-wrap; horizontal-alignment: center; }
+            DlgButton { x: 24px; y: parent.height - 62px; width: (parent.width - 60px) / 2; text: "Cancel"; clicked => { WifiState.back(); } }
+            DlgButton { x: 36px + (parent.width - 60px) / 2; y: parent.height - 62px; width: (parent.width - 60px) / 2; text: "Forget"; primary: true;
+                        clicked => { WifiState.confirm-forget(); } }
+        }
+    }
+}
+
+// ------------------------------------------------------------ Date & time ----
+export component ClockDialog inherits Rectangle {
+    pure function pad(v: int) -> string { return v < 10 ? "0" + v : "" + v; }
+    property <length> fx: 270px;
+    property <length> fstep: 66px;
+
+    if ClockState.phase > 0: ToolCard {
+        title: "Date & time"; card-w: 600px; card-h: 420px; closable: true;
+        close => { ClockState.cancel(); }
+        TouchArea { clicked => { ClockState.open-pick = 0; } }
+
+        if ClockState.phase == 1: Rectangle {
+            Text { x: 24px; y: 8px; width: parent.width - 48px; height: 30px; text: "Now: " + ClockState.now-text; color: #ffffffd0; font-size: 15px;
+                   vertical-alignment: center; }
+            // date + time
+            Text { x: 24px; y: 52px; height: 40px; text: "Date"; color: #ffffffd0; font-size: 16px; vertical-alignment: center; }
+            PickField { x: 120px; y: 52px; width: 140px; text: ClockState.date-text; enabled: !ClockState.ntp;
+                        clicked => { ClockState.open-pick = ClockState.open-pick == 1 ? 0 : 1; } }
+            for idx in 3: PickField {
+                x: root.fx + idx * root.fstep + 4px; y: 52px; width: 56px; enabled: !ClockState.ntp;
+                text: root.pad(ClockState.times[idx]); font: 16px;
+                clicked => { ClockState.open-pick = ClockState.open-pick == idx + 2 ? 0 : idx + 2; }
+            }
+            Text { x: root.fx + 56px + 4px; y: 52px; width: 10px; height: 40px; text: ":"; color: #ffffff; font-size: 18px; horizontal-alignment: center; vertical-alignment: center; }
+            Text { x: root.fx + 56px + root.fstep + 4px; y: 52px; width: 10px; height: 40px; text: ":"; color: #ffffff; font-size: 18px; horizontal-alignment: center; vertical-alignment: center; }
+            // time zone
+            Text { x: 24px; y: 104px; height: 40px; text: "Time zone"; color: #ffffffd0; font-size: 16px; vertical-alignment: center; }
+            PickField { x: 120px; y: 104px; width: 330px; text: ClockState.tz; font: 16px;
+                        clicked => { ClockState.open-pick = ClockState.open-pick == 5 ? 0 : 5; } }
+            // automatic time
+            Text { x: 24px; y: 156px; height: 40px; text: "Automatic"; color: #ffffffd0; font-size: 16px; vertical-alignment: center; }
+            Rectangle {
+                x: 120px; y: 160px; width: 64px; height: 32px; border-radius: 16px; background: ClockState.ntp ? #4c8f1c : #3a4252;
+                Text { text: ClockState.ntp ? "On" : "Off"; color: #ffffff; font-size: 15px; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; }
+                TouchArea { clicked => { ClockState.open-pick = 0; ClockState.toggle-ntp(); } }
+            }
+            Text { x: 196px; y: 156px; width: parent.width - 220px; height: 40px; text: "Time from the internet. Switch off to set it by hand.";
+                   color: #ffffff80; font-size: 13px; wrap: word-wrap; vertical-alignment: center; }
+            Text { x: 24px; y: 206px; width: parent.width - 48px; height: 48px; wrap: word-wrap; color: Theme.warning; font-size: 13px;
+                   text: "Changing the clock while recording can leave a gap or overwrite readings of the same second."; }
+            DlgButton { x: 24px; y: parent.height - 62px; width: (parent.width - 60px) / 2; text: "Cancel"; clicked => { ClockState.cancel(); } }
+            DlgButton { x: 36px + (parent.width - 60px) / 2; y: parent.height - 62px; width: (parent.width - 60px) / 2; text: "Apply"; primary: true;
+                        clicked => { ClockState.open-pick = 0; ClockState.apply(); } }
+
+            // drop-downs
+            if ClockState.open-pick >= 2 && ClockState.open-pick <= 4: NumberList {
+                property <int> idx: ClockState.open-pick - 2;
+                x: root.fx + self.idx * root.fstep + 4px; y: 96px; width: 56px;
+                count: self.idx == 0 ? 24 : 60; current: ClockState.times[self.idx];
+                picked(v) => { ClockState.time-pick(self.idx, v); ClockState.open-pick = 0; }
+            }
+            if ClockState.open-pick == 5: Rectangle {
+                x: 120px; y: 148px; width: 330px; height: 180px; border-radius: 8px; border-width: 1px; border-color: #ffffff40; background: #232834;
+                drop-shadow-blur: 16px; drop-shadow-color: #00000090; clip: true;
+                Flickable {
+                    content-height: ClockState.zones.length * 30px;
+                    content-y: -min(max(ClockState.zone-index * 30px - 60px, 0px), max(ClockState.zones.length * 30px - 180px, 0px));
+                    for z[i] in ClockState.zones: Rectangle {
+                        y: i * 30px; height: 30px; background: i == ClockState.zone-index ? Theme.accent.with-alpha(0.35) : transparent;
+                        Text { x: 12px; text: z; color: #ffffff; font-size: 14px; vertical-alignment: center; }
+                        TouchArea { clicked => { ClockState.zone-pick(i); ClockState.open-pick = 0; } }
+                    }
+                }
+            }
+        }
+        if ClockState.phase == 2: Text { width: parent.width; height: parent.height; text: "Setting the clock …"; color: #ffffff; font-size: 18px;
+                                         horizontal-alignment: center; vertical-alignment: center; }
+        if ClockState.phase == 3: Rectangle {
+            Rectangle { x: 24px; y: 40px; width: 6px; height: 90px; border-radius: 3px; background: ClockState.msg-ok ? Theme.normal : Theme.emergency; }
+            Text { x: 44px; y: 30px; width: parent.width - 68px; height: 28px; text: ClockState.msg-title; color: #ffffff; font-size: 19px; font-weight: 600; }
+            Text { x: 44px; y: 62px; width: parent.width - 68px; height: 100px; text: ClockState.msg-text; color: #ffffffd0; font-size: 15px; wrap: word-wrap; }
+            DlgButton { x: 24px; y: parent.height - 62px; width: parent.width - 48px; text: "OK"; primary: true;
+                        clicked => { ClockState.phase = ClockState.msg-ok ? 0 : 1; } }
+        }
+    }
+
+    if ClockState.phase == 1 && ClockState.open-pick == 1: CalendarModal {
+        title: ClockState.cal-title; can-next: ClockState.cal-next; days: ClockState.cal-days;
+        month-step(s) => { ClockState.cal-step(s); }
+        day-picked(d) => { ClockState.cal-pick(d); ClockState.open-pick = 0; }
+        close => { ClockState.open-pick = 0; }
+    }
+}
+
+// ---------------------------------------------------------------- Gallery ----
+export component GalleryDialog inherits Rectangle {
+    if GalState.phase == 1 || GalState.phase == 3: ToolCard {
+        title: "Gallery"; card-w: 800px; card-h: 470px; closable: GalState.phase == 1;
+        close => { GalState.phase = 0; }
+        Rectangle {
+        property <length> cw: (self.width - 40px - 3 * 12px) / 4;
+        property <length> ch: (self.height - 60px - 12px) / 2;
+        for it[i] in GalState.items: Rectangle {
+            x: 20px + Math.mod(i, 4) * (parent.cw + 12px); y: 10px + Math.floor(i / 4) * (parent.ch + 12px);
+            width: parent.cw; height: parent.ch; border-radius: 8px; background: ta.pressed ? #2c3547 : #151a23;
+            border-width: 1px; border-color: #ffffff1c; clip: true;
+            Image { x: 4px; y: 4px; width: parent.width - 8px; height: parent.height - 30px; source: it.thumb; image-fit: contain; }
+            Text { y: parent.height - 26px; width: parent.width; height: 24px; text: it.label; color: #ffffffb0; font-size: 12px;
+                   horizontal-alignment: center; vertical-alignment: center; }
+            ta := TouchArea { clicked => { GalState.open(i); } }
+        }
+        if GalState.items.length == 0: Text { width: parent.width; height: parent.height - 60px; text: GalState.empty-text; color: #ffffff80;
+            font-size: 16px; horizontal-alignment: center; vertical-alignment: center; wrap: word-wrap; }
+        DlgButton { x: 20px; y: parent.height - 56px; width: 130px; height: 40px; text: "Previous"; clicked => { GalState.page(-1); } opacity: GalState.has-prev ? 1.0 : 0.35; }
+        Text { x: 160px; y: parent.height - 56px; width: parent.width - 320px; height: 40px; text: GalState.page-text; color: #ffffffb0; font-size: 14px;
+               horizontal-alignment: center; vertical-alignment: center; }
+        DlgButton { x: parent.width - 150px; y: parent.height - 56px; width: 130px; height: 40px; text: "Next"; clicked => { GalState.page(1); } opacity: GalState.has-next ? 1.0 : 0.35; }
+        }
+    }
+
+    // one picture, full window: zoom with - / + / pinch, drag to move when zoomed
+    if GalState.phase == 2 || GalState.phase == 3: Rectangle {
+        background: #0a0d13;
+        TouchArea { }
+        Text { x: 16px; y: 0; width: parent.width - 120px; height: 44px; text: GalState.big-label + "    " + GalState.big-count; color: #ffffffd0;
+               font-size: 15px; vertical-alignment: center; }
+        Rectangle {
+            x: parent.width - 56px; y: 0; width: 56px; height: 44px;
+            Path { x: 22px; y: 16px; width: 12px; height: 12px; viewbox-width: 12; viewbox-height: 12;
+                   commands: "M 0 0 L 12 12 M 12 0 L 0 12"; stroke: #ffffffd0; stroke-width: 1.8px; }
+            TouchArea { clicked => { GalState.close-view(); } }
+        }
+        viewer := Rectangle {
+            x: 8px; y: 46px; width: parent.width - 16px; height: parent.height - 46px - 58px; clip: true;
+            property <float> iw: GalState.big.width * 1.0;
+            property <float> ih: GalState.big.height * 1.0;
+            property <float> fit: (self.iw > 0 && self.ih > 0) ? Math.min(self.width / 1px / self.iw, self.height / 1px / self.ih) : 1.0;
+            property <length> dw: self.iw * self.fit * GalState.zoom * 1px;
+            property <length> dh: self.ih * self.fit * GalState.zoom * 1px;
+            property <float> zoom-now: GalState.zoom;
+            changed zoom-now => { if (self.zoom-now <= 1.001) { flick.content-x = 0px; flick.content-y = 0px; } }
+
+            // zoom 1 (whole picture) .. 8; the point in the middle of the view stays in the middle
+            public function zoom-to(nz: float) {
+                flick.content-x = Math.min(0px, Math.max(self.width - Math.max(self.width, self.iw * self.fit * Math.max(1.0, Math.min(8.0, nz)) * 1px),
+                    self.width / 2 - (self.width / 2 - flick.content-x) * (Math.max(1.0, Math.min(8.0, nz)) / GalState.zoom)));
+                flick.content-y = Math.min(0px, Math.max(self.height - Math.max(self.height, self.ih * self.fit * Math.max(1.0, Math.min(8.0, nz)) * 1px),
+                    self.height / 2 - (self.height / 2 - flick.content-y) * (Math.max(1.0, Math.min(8.0, nz)) / GalState.zoom)));
+                GalState.zoom = Math.max(1.0, Math.min(8.0, nz));
+            }
+
+            flick := Flickable {
+                width: parent.width; height: parent.height;
+                content-width: max(parent.width, parent.dw); content-height: max(parent.height, parent.dh);
+                Image {
+                    x: (max(parent.width, root.width) - self.width) / 2; y: 0px;
+                    width: viewer.dw; height: viewer.dh;
+                    source: GalState.big; image-fit: fill;
+                }
+            }
+            ScaleRotateGestureHandler {   // two fingers: pinch to zoom
+                width: parent.width; height: parent.height;
+                property <float> z0: 1.0;
+                started => { self.z0 = GalState.zoom; }
+                updated => { viewer.zoom-to(self.z0 * self.scale); }
+            }
+        }
+        if GalState.big-loading: Text { y: 46px; width: parent.width; height: parent.height - 104px; text: "Loading ..."; color: #ffffff90; font-size: 18px;
+            horizontal-alignment: center; vertical-alignment: center; }
+        DlgButton { x: 16px; y: parent.height - 52px; width: 108px; height: 42px; text: "Previous"; clicked => { GalState.step(-1); } }
+        DlgButton { x: 130px; y: parent.height - 52px; width: 108px; height: 42px; text: "Next"; clicked => { GalState.step(1); } }
+        // zoom: - 100 % +   (the middle button shows the zoom; tap it to see the whole picture again)
+        DlgButton { x: parent.width / 2 - 114px; y: parent.height - 52px; width: 64px; height: 42px; text: "−"; clicked => { viewer.zoom-to(GalState.zoom / 1.5); } }
+        DlgButton { x: parent.width / 2 - 44px; y: parent.height - 52px; width: 88px; height: 42px; text: Math.round(GalState.zoom * 100) + " %"; clicked => { viewer.zoom-to(1.0); } }
+        DlgButton { x: parent.width / 2 + 50px; y: parent.height - 52px; width: 64px; height: 42px; text: "+"; clicked => { viewer.zoom-to(GalState.zoom * 1.5); } }
+        DlgButton { x: parent.width - 124px; y: parent.height - 52px; width: 108px; height: 42px; text: "Delete"; clicked => { GalState.ask-delete(); } }
+    }
+    if GalState.phase == 3: ToolCard {
+        title: "Delete picture?"; card-w: 420px; card-h: 220px; closable: true;
+        close => { GalState.phase = 2; }
+        Rectangle {
+        Text { x: 24px; y: 14px; width: parent.width - 48px; height: 50px; text: GalState.big-label; color: #ffffffd0; font-size: 16px;
+               wrap: word-wrap; horizontal-alignment: center; vertical-alignment: center; }
+        DlgButton { x: 24px; y: parent.height - 62px; width: (parent.width - 60px) / 2; text: "Cancel"; clicked => { GalState.phase = 2; } }
+        DlgButton { x: 36px + (parent.width - 60px) / 2; y: parent.height - 62px; width: (parent.width - 60px) / 2; text: "Delete"; primary: true;
+                    clicked => { GalState.delete(); } }
+        }
+    }
+}

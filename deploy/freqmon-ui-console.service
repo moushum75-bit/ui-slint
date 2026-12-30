@@ -1,0 +1,21 @@
+# UI in CONSOLE mode: no desktop, no cage. Slint draws straight to the screen (DRM/KMS).
+# Do not enable together with freqmon-ui-cage.service.
+[Unit]
+Description=Frequency monitor UI (console mode)
+After=freqmon-backend.service
+Wants=freqmon-backend.service
+Conflicts=getty@tty1.service
+
+[Service]
+User=rbd
+SupplementaryGroups=video input render
+Environment=SLINT_BACKEND=linuxkms
+Environment=FREQMON_SOCK=/tmp/freqmon.sock
+Environment=FREQMON_SPLASH_HANDOFF=1
+AmbientCapabilities=CAP_SYS_ADMIN
+ExecStart=/home/rbd/Motiur/freqmon-ui/ui-slint
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,19 @@
+Raspberry Pi 3 B+ ARM64 binary
+
+This source package includes a GitHub Actions workflow at:
+.github/workflows/build-raspberry-pi-arm64.yml
+
+To produce the actual binary:
+1. Push this project to a GitHub repository (main or master branch).
+2. Open the repository's Actions tab.
+3. Run "Build Raspberry Pi 3 B+ ARM64 binary" (or push to main/master).
+4. Open the completed workflow run and download the artifact named:
+   ui-slint-raspberry-pi-3b-plus-arm64
+5. Extract the artifact. It contains the executable named `ui-slint`.
+6. Copy it to the Pi and run:
+   mkdir -p /home/rbd/Motiur/freqmon-ui
+   install -m 755 ui-slint /home/rbd/Motiur/freqmon-ui/ui-slint
+   /home/rbd/Motiur/freqmon-ui/ui-slint
+
+This is a native ARM64 build. It is intended for 64-bit Raspberry Pi OS on the Pi 3 B+.
+It is not a precompiled binary until the GitHub Actions workflow completes successfully.

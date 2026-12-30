@@ -1,0 +1,44 @@
+[package]
+name = "ui-slint"
+version = "0.7.0"
+edition = "2021"
+
+[dependencies]
+# No default features: we pick the window backend with our own features below.
+# femtovg draws with OpenGL ES 2, which the Pi 3 GPU (vc4) has.
+slint = { version = "1.19", default-features = false, features = ["std", "compat-1-2", "renderer-femtovg"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# PNG files: snapshots and the gallery
+png = "0.18"
+# history plots read frequency_data.db directly; "bundled" builds SQLite itself, so the Pi needs no libsqlite3
+rusqlite = { version = "0.32", features = ["bundled"] }
+
+[features]
+# One binary, two display modes (Slint tries them in this order and falls back):
+#   graphics mode: a normal window under Wayland / X11 (desktop, or cage as a kiosk)    -> "desktop"
+#   console mode : no desktop at all, straight to the screen via DRM/KMS + libinput     -> "kms"
+# Raspberry Pi 3 B+:   cargo build --profile pi --features pi      (see scripts/build-on-pi.sh)
+# PC (Kali):           cargo run --release                         (window only)
+# Force one mode at run time:  SLINT_BACKEND=winit   or   SLINT_BACKEND=linuxkms
+default = ["desktop"]
+desktop = ["slint/backend-winit"]
+kms = ["slint/backend-linuxkms-noseat", "slint/renderer-software"]
+pi = ["desktop", "kms"]
+
+[build-dependencies]
+slint-build = "1.19"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+strip = true
+
+# The Pi 3 B+ has 1 GB of RAM: no LTO and many small code units keep the compiler under that.
+[profile.pi]
+inherits = "release"
+opt-level = 2
+lto = false
+codegen-units = 16
+debug = false
+strip = true

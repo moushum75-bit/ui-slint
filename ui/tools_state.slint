@@ -1,0 +1,107 @@
+// State of the drawer tools: About, Shutdown, Pi Health, Volume, Wi-Fi, Date & time, Gallery.
+// Rust (src/*_ui.rs) fills it; the dialogs in tools_dialogs.slint only draw it.
+import { CalDay } from "dialog_parts.slint";
+
+export struct KV { key: string, value: string }
+export struct WifiNet { ssid: string, signal: int, secure: bool, active: bool, saved: bool }
+export struct GalItem { label: string, thumb: image }
+
+export global AboutState {
+    in-out property <bool> open;
+}
+
+export global PowerState {
+    in-out property <int> phase;         // 0 closed | 1 choices | 2 working
+    in property <string> msg;
+    callback shutdown();
+    callback reboot();
+}
+
+export global HealthState {
+    in-out property <bool> open;
+    in property <[KV]> left;             // CPU, temperature, power, uptime
+    in property <[KV]> right;            // memory, disk, network, address
+    in property <[KV]> system;           // backend, database, gallery (full width)
+    callback closed();
+}
+
+export global VolumeState {
+    in-out property <bool> open;
+    in property <float> value: 0.5;      // 0 .. 1 (shown as 0 - 100 %)
+    in property <string> note;
+    callback changed(float);
+    callback step(int);                  // - / + : 5 % steps
+}
+
+export global WifiState {
+    in-out property <int> phase;         // 0 closed | 1 list | 2 password | 3 busy | 4 message | 5 type a network name | 6 forget?
+    in property <[WifiNet]> nets;
+    in property <string> status;         // "Connected to X  (192.168.0.7)" / "Not connected"
+    in-out property <bool> wifi-enabled: true;
+    in property <string> ssid;           // the network being connected
+    in property <string> ssid-text;      // the name typed for a hidden / new network
+    in property <string> pw-error;       // "Wrong password ..." above the password box
+    in property <int> pw-count;
+    in property <string> pw-text;        // shown only when show-pw
+    in-out property <bool> show-pw;
+    in property <string> busy-text;
+    in property <string> msg-title;
+    in property <string> msg-text;
+    in property <bool> msg-ok;
+    callback scan();
+    callback toggle-wifi();
+    callback add-network();              // "Add network": type its name, then its password
+    callback next();                     // name typed -> password
+    callback forget(int);                // ask
+    callback confirm-forget();
+    callback pick(int);
+    callback key(string);
+    callback backspace();
+    callback connect();
+    callback back();
+}
+
+export global ClockState {
+    in-out property <int> phase;         // 0 closed | 1 editing | 2 working | 3 message
+    in-out property <int> open-pick;     // 0 none | 1 calendar | 2 3 4 hour minute second | 5 time zone list
+    in property <string> now-text;
+    in property <string> date-text;
+    in property <[int]> times;           // h m s
+    in property <bool> ntp;
+    in property <string> tz;
+    in property <[string]> zones;
+    in property <int> zone-index;
+    in property <string> cal-title;
+    in property <bool> cal-next: true;
+    in property <[CalDay]> cal-days;
+    in property <string> msg-title;
+    in property <string> msg-text;
+    in property <bool> msg-ok;
+    callback toggle-ntp();
+    callback cal-step(int);
+    callback cal-pick(int);
+    callback time-pick(int, int);
+    callback zone-pick(int);
+    callback apply();
+    callback cancel();
+}
+
+export global GalState {
+    in-out property <int> phase;         // 0 closed | 1 grid | 2 viewer | 3 delete question
+    in property <[GalItem]> items;       // the thumbnails of this page
+    in property <string> page-text;      // "1 - 8 of 23"
+    in property <bool> has-prev;
+    in property <bool> has-next;
+    in property <string> empty-text;
+    in property <image> big;
+    in property <string> big-label;
+    in property <string> big-count;      // "3 / 23"
+    in property <bool> big-loading;
+    in-out property <float> zoom: 1.0;   // 1 = whole picture .. 8
+    callback open(int);                  // item index on this page
+    callback page(int);                  // -1 / +1
+    callback step(int);                  // viewer: previous / next picture
+    callback ask-delete();
+    callback delete();
+    callback close-view();
+}
