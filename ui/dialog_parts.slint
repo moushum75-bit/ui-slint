@@ -6,15 +6,31 @@ export struct CalDay { day: int, enabled: bool, selected: bool, today: bool }
 export component DlgButton inherits Rectangle {
     in property <string> text;
     in property <bool> primary;
+    in property <bool> enabled: true;
     in property <length> font: 16px;
     callback clicked;
+
     height: 44px;
     border-radius: 8px;
     background: ta.pressed ? #2a3446 : #0b0f16;
     border-width: 1px;
     border-color: root.primary ? #ffffffa8 : #ffffff30;
-    Text { text: root.text; color: #ffffff; font-size: root.font; horizontal-alignment: center; vertical-alignment: center; }
-    ta := TouchArea { clicked => { if (root.enabled) { root.clicked(); } } }
+    opacity: root.enabled ? 1.0 : 0.45;
+
+    Text {
+        text: root.text;
+        color: #ffffff;
+        font-size: root.font;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    ta := TouchArea {
+        enabled: root.enabled;
+        clicked => {
+            root.clicked();
+        }
+    }
 }
 
 // Date or time box with the little drop-down triangle (tap to open a list).
